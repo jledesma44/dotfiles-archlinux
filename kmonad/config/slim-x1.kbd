@@ -1,0 +1,77 @@
+;;slim-x1
+(defcfg
+  input (device-file "/dev/input/slimx1")
+  output (uinput-sink "Slim X1 KMonad")
+  fallthrough true
+  allow-cmd true
+)
+
+(defsrc
+  esc  f1   f2   f3   f4   f5   f6   f7   f8   f9   f10  f11  f12
+  grv  1    2    3    4    5    6    7    8    9    0    -    =    bspc
+  tab  q    w    e    r    t    y    u    i    o    p    [    ]    \
+  caps a    s    d    f    g    h    j    k    l    ;    '    ret
+  lsft z    x    c    v    b    n    m    ,    .    /    rsft
+  fn   lctl lalt lmet           spc            rmet ralt left down up   rght
+)
+
+(defalias
+  ;; Hyper layer - define this first before referencing it
+  hyperl (layer-toggle hyper)
+  
+  ;; Open apps sublayer
+  opn (layer-toggle open-apps)
+  
+  ;; Tab acts as tab when tapped, hyper layer when held
+  hyp (tap-hold-next-release 200 tab @hyperl)
+  
+  ;; Caps Lock acts as escape when tapped, left ctrl when held
+  cap (tap-hold-next 200 esc lctl)
+  
+  ;; In open-apps layer - launch if not running, otherwise just switch to workspace
+  ;; Uses shell logic to check if app exists before launching
+  ;; NOTE: Hyprland 0.56 (Omarchy Quattro) replaced `hyprctl dispatch <dispatcher> <args>`
+  ;; with a Lua-eval syntax: `hyprctl dispatch "hl.dsp.<fn>(...)"`.
+  kit (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh -w 1 kitty kitty")
+  ff (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh -w 2 firefox firefox")
+  fd (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh -w 3 firefox-developer-edition firefox-developer-edition")
+  chr (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chromium chromium")
+  ob (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh obsidian obsidian")
+  gh (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chrome-github.com__-Default chromium --app=https://github.com")
+  cd (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chrome-claude.ai__-Default chromium --app=https://claude.ai")
+  fg (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chrome-figma.com__-Default chromium --app=https://figma.com")
+  spy (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh spotify spotify")
+  pas (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh 1password 1password")
+  na (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh nautilus nautilus")
+  vb (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh 'VirtualBox Manager' 'VirtualBox Manager'")
+  vm (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh 'VirtualBox Machine' 'VirtualBox Machine'")
+)
+
+
+(deflayer base
+  esc  f1   f2   f3   f4   f5   f6   f7   f8   f9   f10  f11  f12
+  grv  1    2    3    4    5    6    7    8    9    0    -    =    bspc
+  @hyp q    w    e    r    t    y    u    i    o    p    [    ]    \
+  @cap a    s    d    f    g    h    j    k    l    ;    '    ret
+  lsft z    x    c    v    b    n    m    ,    .    /    rsft
+  fn   lctl lalt lmet           spc            rmet ralt left down up   rght
+)
+
+(deflayer hyper
+  _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    @opn _    _    _    _
+  _    _    _    _    _    _    left down up   rght _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _              _              _    _    _    _    _    _
+)
+
+(deflayer open-apps
+  _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    @vm  @vb  _    _    _    _    _    _    _    _    _
+  _    _    _    @na  _    _    _    _    @cd  _    @pas _    _    _
+  _    _    @spy @fd  @ff  @gh  @fg  _    @kit _    _    _    _
+  _    _    _    @chr @ob  _    _    _    _    _    _    _
+  _    _    _    _              _              _    _    _    _    _    _
+)
+
