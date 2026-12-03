@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# imager-list-devices — list drives that are safe to flash.
+#
+# One line per candidate, tab-separated, as Panel.qml expects:
+#   <dev>\t<size>\t<model>\t<tran>\t<mounted 0|1>
+#
+# A candidate is a whole disk that is removable / USB / hotplug and is NOT
+# the disk the running system booted from.
+
+set -euo pipefail
+
+# Whole disk backing "/" (walk through LUKS / LVM / btrfs to the physical disk).
+root_src="$(findmnt -no SOURCE / 2>/dev/null | sed 's/\[.*\]//' || true)"
+boot_disk=""
+if [[ -n "$root_src" ]]; then
+  boot_disk="$(lsblk -nrso NAME "$root_src" 2>/dev/null | tail -1 || true)"
+fi
+
+lsblk -Jb -o NAME,PATH,SIZE,MODEL,TRAN,RM,TYPE,HOTPLUG,MOUNTPOINT 2>/dev/null \
+| jq -r --arg boot "$boot_disk" '
+    .blockdevices[]
+    | select(.type == "disk")
+    | select(.name != $boot)
+    | select(.rm == true or .tran == "usb" or .hotplug == true)
+    | { path, size, model: (.model // "" | gsub("^\\s+|\\s+$";"")), tran: (.tran // ""),
+        mounted: ([.. | .mountpoint? // empty] | length > 0) }
+    | [ .path,
+        (.size | tostring),
+        .model,
+        .tran,
+        (if .mounted then "1" else "0" end) ]
+    | @tsv
+  ' \
+| while IFS=$'\t' read -r path size model tran mounted; do
+    hsize="$(numfmt --to=iec --suffix=B --format='%.1f' "$size" 2>/dev/null || echo "${size}B")"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$path" "$hsize" "$model" "$tran" "$mounted"
+  done

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "jledesma44.cpu-monitor",
+  "name": "CPU Monitor",
+  "version": "1.0.0",
+  "author": "jledesma44",
+  "description": "CPU temperature, memory usage, and top processes",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "CPU Monitor",
+    "description": "CPU temperature, memory usage, and top processes",
+    "category": "System",
+    "allowMultiple": false
+  }
+}
