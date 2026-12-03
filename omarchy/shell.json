@@ -4,10 +4,10 @@
     "layout": {
       "center": [
         {
-          "format": "dddd h:mm AP",
-          "formatAlt": "d MMMM 'W'ww yyyy",
           "id": "omarchy.clock",
-          "verticalFormat": "h\n—\nmm\nAP"
+          "format": "ddd d MMM h:mm AP",
+          "formatAlt": "d MMMM 'W'ww yyyy",
+          "verticalFormat": "HH\n—\nmm"
         }
       ],
       "centerBegin": [
@@ -39,8 +39,7 @@
               "zone": "Asia/Tokyo"
             }
           ],
-          "id": "omarchy.elsewhen",
-          "hour24": false
+          "id": "omarchy.elsewhen"
         },
         {
           "id": "omarchy.weather"
@@ -62,6 +61,9 @@
           "id": "omarchy.tray"
         },
         {
+          "id": "omarchy.tailscale"
+        },
+        {
           "id": "omarchy.keyboard-layout"
         },
         {
@@ -77,21 +79,37 @@
           "id": "omarchy.audio"
         },
         {
-          "id": "jledesma44.cpu-monitor"
+          "id": "jledesma44.omarchy-imager"
         },
         {
           "id": "jledesma44.monitor"
         },
         {
-          "id": "jledesma44.omarchy-imager"
+          "id": "jledesma44.cpu-monitor"
         },
         {
           "id": "omarchy.power"
         }
       ],
-      "tray": []
+      "tray": [
+        {
+          "id": "superwhisper.panel"
+        }
+      ]
     },
     "position": "top"
+  },
+  "dock": {
+    "pinned": [
+      "org.gnome.Nautilus",
+      "chromium",
+      "foot",
+      "omacalc",
+      "omawrite",
+      "X",
+      "YouTube"
+    ],
+    "position": "bottom"
   },
   "idle": {
     "lock": 300,
