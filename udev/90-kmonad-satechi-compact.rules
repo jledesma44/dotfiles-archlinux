@@ -1,0 +1,6 @@
+# Satechi Compact Keyboard (USB, SONiX 0c45:7016) for KMonad.
+# - Gives the keyboard's main interface a stable path, /dev/input/satechi-compact
+#   (satechi-compact.kbd reads from that path). Interface 01 (media keys) is left alone.
+# - TAG+="systemd" creates dev-input-satechi\x2dcompact.device, so
+#   kmonad-satechi-compact.service starts when it's plugged in and stops when it's unplugged.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_VENDOR_ID}=="0c45", ENV{ID_MODEL_ID}=="7016", ENV{ID_USB_INTERFACE_NUM}=="00", SYMLINK+="input/satechi-compact", TAG+="systemd"
