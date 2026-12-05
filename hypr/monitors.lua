@@ -38,5 +38,8 @@
 
 -- iMac Pro 5K panel: Linux sees it as two 2560x2880 halves (eDP-1 + DP-1).
 -- Run it as one display: eDP-1 drives the whole panel at 4K, DP-1 is off.
-hl.monitor({ output = "eDP-1", mode = "3840x2160@60", position = "0x0", scale = 1.5 })
 hl.monitor({ output = "DP-1", disabled = true })
+
+-- >>> display-config (managed) >>>
+hl.monitor({ output = "eDP-1", mode = "3840x2160@60", position = "auto", scale = 1.6, transform = 0 })
+-- <<< display-config (managed) <<<

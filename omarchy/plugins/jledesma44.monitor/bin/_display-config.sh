@@ -92,18 +92,34 @@ sync_touch_transform() {
   hyprctl eval "hl.config({ input = { touchdevice = { transform = $tf } } })" >/dev/null 2>&1 || true
 }
 
+# runtime_mode <output> — the mode the output runs right now ("3840x2160@60"),
+# else "preferred"
+runtime_mode() {
+  local w h r
+  w="$(mon_field "$1" width)"; h="$(mon_field "$1" height)"; r="$(mon_field "$1" refreshRate)"
+  if [[ -n $w && -n $h && -n $r ]]; then
+    printf '%sx%s@%.0f' "$w" "$h" "$r"
+  else
+    printf 'preferred'
+  fi
+}
+
 # upsert_managed <output> <scale|keep> <transform|keep>
 # "keep" preserves the existing value (defaults for a brand-new output).
+# Each output keeps the mode already saved for it, or for a brand-new output
+# the mode it runs now. Writing "preferred" instead broke the iMac Pro 5K
+# panel, whose preferred mode is one 2560x2880 half stretched across the screen.
 upsert_managed() {
-  local out="$1" sc="$2" tf="$3" def
+  local out="$1" sc="$2" tf="$3" def curmode
   def="$(default_scale)"; [[ -n $def ]] || def=1
+  curmode="$(runtime_mode "$out")"
   [[ -f $MON_LUA ]] || die "missing $MON_LUA"
   cp -p "$MON_LUA" "$MON_LUA.bak.$(date +%s)"
   # keep only the 5 most recent backups (names sort by epoch)
   local old
   old=$(printf '%s\n' "$MON_LUA".bak.* | sort -r | tail -n +6)
   [[ -n $old ]] && printf '%s\n' "$old" | xargs -r rm -f
-  awk -v target="$out" -v sc="$sc" -v tf="$tf" -v defscale="$def" \
+  awk -v target="$out" -v sc="$sc" -v tf="$tf" -v defscale="$def" -v curmode="$curmode" \
       -v begin="$BEGIN_MARK" -v end="$END_MARK" '
     { lines[NR] = $0 }
     $0 == begin { bstart = NR }
@@ -117,19 +133,22 @@ upsert_managed() {
             if (!(name in seen)) { order[++n] = name; seen[name] = 1 }
             if (match(lines[i], /scale = ([0-9.]+)/, ms))    scv[name] = ms[1]
             if (match(lines[i], /transform = ([0-9]+)/, mt)) tfv[name] = mt[1]
+            if (match(lines[i], /mode = "([^"]+)"/, mm))     mdv[name] = mm[1]
           }
         }
       }
       if (!(target in seen)) { order[++n] = target; seen[target] = 1 }
       if (sc != "keep") scv[target] = sc
       if (tf != "keep") tfv[target] = tf
+      if (mdv[target] == "") mdv[target] = curmode
 
       body = ""
       for (i = 1; i <= n; i++) {
         k = order[i]
         s = (scv[k] == "" ? defscale : scv[k])
         t = (tfv[k] == "" ? 0 : tfv[k])
-        body = body "hl.monitor({ output = \"" k "\", mode = \"preferred\", position = \"auto\", scale = " s ", transform = " t " })\n"
+        md = (mdv[k] == "" ? "preferred" : mdv[k])
+        body = body "hl.monitor({ output = \"" k "\", mode = \"" md "\", position = \"auto\", scale = " s ", transform = " t " })\n"
       }
 
       if (!bstart || !bend) {
