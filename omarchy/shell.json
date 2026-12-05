@@ -4,9 +4,9 @@
     "layout": {
       "center": [
         {
-          "id": "omarchy.clock",
           "format": "ddd d MMM h:mm AP",
           "formatAlt": "d MMMM 'W'ww yyyy",
+          "id": "omarchy.clock",
           "verticalFormat": "HH\n—\nmm"
         }
       ],
@@ -70,10 +70,16 @@
           "id": "omarchy.agents"
         },
         {
+          "id": "jledesma44.cpu-monitor"
+        },
+        {
           "id": "omarchy.bluetooth"
         },
         {
           "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.mv7plus"
         },
         {
           "id": "omarchy.audio"
@@ -83,9 +89,6 @@
         },
         {
           "id": "jledesma44.monitor"
-        },
-        {
-          "id": "jledesma44.cpu-monitor"
         },
         {
           "id": "omarchy.power"
@@ -101,7 +104,7 @@
   },
   "dock": {
     "pinned": [
-      "org.gnome.Nautilus",
+      "folio",
       "chromium",
       "foot",
       "omacalc",
@@ -109,7 +112,8 @@
       "X",
       "YouTube"
     ],
-    "position": "bottom"
+    "position": "bottom",
+    "visibility": "hidden"
   },
   "idle": {
     "lock": 300,
