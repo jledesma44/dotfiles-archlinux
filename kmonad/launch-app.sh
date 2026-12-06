@@ -1,9 +1,11 @@
 #!/bin/sh
 # Focus an app's window on whatever workspace it's on, or launch it on the
 # current workspace if it isn't running.
-# Usage: launch-app.sh [-w <workspace>] <window-class> <command...>
+# Usage: launch-app.sh [-w <workspace>] [-t <title-regex>] <window-class> <command...>
 #   -w N  launch on workspace N (1-10) instead of the current one.
 #         If the app is already running, its window is focused wherever it is.
+#   -t R  only match windows whose title matches regex R (for apps whose
+#         windows share one class, e.g. virt-manager manager vs VM console).
 #
 # If kmonad runs as a root system service it has no Hyprland session env,
 # so re-exec as the desktop user and locate the live Hyprland instance ourselves.
@@ -15,10 +17,14 @@ if [ "$(id -u)" = 0 ]; then
 fi
 
 workspace=""
-if [ "$1" = "-w" ]; then
-  workspace=$2
-  shift 2
-fi
+title=""
+while :; do
+  case "$1" in
+    -w) workspace=$2; shift 2 ;;
+    -t) title=$2; shift 2 ;;
+    *) break ;;
+  esac
+done
 
 class=$1
 shift
@@ -31,8 +37,9 @@ if [ -z "$HYPRLAND_INSTANCE_SIGNATURE" ]; then
 fi
 
 # Most recently focused window with a matching class (case-insensitive).
-addr=$(hyprctl clients -j | jq -r --arg c "$class" '
-  [.[] | select((.class | ascii_downcase) == ($c | ascii_downcase))]
+addr=$(hyprctl clients -j | jq -r --arg c "$class" --arg t "$title" '
+  [.[] | select((.class | ascii_downcase) == ($c | ascii_downcase))
+       | select($t == "" or (.title | test($t)))]
   | sort_by(.focusHistoryID) | .[0].address // empty')
 
 # Hyprland 0.56 (Omarchy Quattro) takes Lua-eval dispatchers:
@@ -40,6 +47,7 @@ addr=$(hyprctl clients -j | jq -r --arg c "$class" '
 # Focusing a window also switches to the workspace it's on.
 if [ -n "$addr" ]; then
   hyprctl dispatch "hl.dsp.focus({ window = \"address:$addr\" })"
+  hyprctl dispatch "hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:$addr\" })" >/dev/null
 else
   # Switch to the target workspace first (o.workspaces.focus handles
   # multi-monitor workspace blocks), then launch there.

@@ -43,8 +43,8 @@
   spy (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh spotify spotify")
   pas (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh 1password 1password")
   na (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh nautilus nautilus")
-  vb (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh 'VirtualBox Manager' 'VirtualBox Manager'")
-  vm (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh 'VirtualBox Machine' 'VirtualBox Machine'")
+  vb (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh -t '^Virtual Machine Manager$' virt-manager virt-manager --connect qemu:///system")
+  vm (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh -t ' on QEMU/KVM$' virt-manager virt-manager --connect qemu:///system --show-domain-console archlinux-usb-installer")
 )
 
 
