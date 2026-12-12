@@ -105,11 +105,9 @@
   "dock": {
     "pinned": [
       "folio",
-      "chromium",
       "foot",
       "omacalc",
       "omawrite",
-      "X",
       "YouTube"
     ],
     "position": "bottom",
