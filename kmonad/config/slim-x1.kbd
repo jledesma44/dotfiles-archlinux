@@ -38,7 +38,7 @@
   chr (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chromium chromium")
   ob (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh obsidian obsidian")
   gh (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chrome-github.com__-Default chromium --app=https://github.com")
-  cd (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chrome-claude.ai__-Default chromium --app=https://claude.ai")
+  cd (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh com.anthropic.Claude")
   fg (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chrome-figma.com__-Default chromium --app=https://figma.com")
   spy (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh spotify spotify")
   pas (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh 1password 1password")
