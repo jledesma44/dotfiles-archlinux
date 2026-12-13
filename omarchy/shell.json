@@ -105,10 +105,9 @@
   "dock": {
     "pinned": [
       "folio",
-      "foot",
-      "omacalc",
-      "omawrite",
-      "YouTube"
+      "kitty",
+      "firefox-developer-edition",
+      "firefox"
     ],
     "position": "bottom",
     "visibility": "hidden"
