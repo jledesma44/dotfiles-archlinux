@@ -17,10 +17,6 @@ echo "##########################################################################
 echo -e "               ${YELLOW}!!  Package Installation / Updates !!${NC}                         "
 echo "######################################################################################"
 
-# Update and upgrade Arch linux repositories
-echo -e "\n${BLUE}==> Updating system...${NC}"
-sudo pacman -Syu --noconfirm
-
 # Install/update packages from pacman list
 echo -e "\n${BLUE}==> Installing pacman packages...${NC}"
 sudo pacman -S --noconfirm --needed $(grep -v '^[[:space:]]*$' "$PACMAN_LIST")
