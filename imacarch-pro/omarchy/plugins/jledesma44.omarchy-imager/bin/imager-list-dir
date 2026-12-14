@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# imager-list-dir <dir> — list a directory for the ISO picker.
+#
+# Output, as Panel.qml expects:
+#   path:<absolute normalized dir>
+#   d\t<name>      (one per visible sub-directory)
+#   f\t<name>      (one per disk-image file)
+#
+# Directories are listed first, then image files, each block sorted.
+
+set -euo pipefail
+
+dir="${1:-$HOME}"
+[[ -d "$dir" ]] || dir="$HOME"
+dir="$(cd "$dir" 2>/dev/null && pwd -P || echo "$HOME")"
+
+printf 'path:%s\n' "$dir"
+
+shopt -s nullglob nocaseglob
+
+# Sub-directories (skip dotfiles).
+for entry in "$dir"/*/; do
+  name="$(basename "$entry")"
+  [[ "$name" == .* ]] && continue
+  printf 'd\t%s\n' "$name"
+done | sort
+
+# Disk images.
+for entry in "$dir"/*.iso "$dir"/*.img "$dir"/*.raw "$dir"/*.dmg \
+             "$dir"/*.iso.xz "$dir"/*.img.xz "$dir"/*.raw.xz \
+             "$dir"/*.iso.zst "$dir"/*.img.zst \
+             "$dir"/*.img.gz "$dir"/*.iso.gz; do
+  [[ -f "$entry" ]] || continue
+  printf 'f\t%s\n' "$(basename "$entry")"
+done | sort -u

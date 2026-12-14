@@ -1,0 +1,17 @@
+[Unit]
+Description=KMonad for Satechi Compact Keyboard (USB)
+# Tied to the device unit the udev rule creates: starts when the keyboard
+# is plugged in, stops when it is unplugged.
+BindsTo=dev-input-satechi\x2dcompact.device
+After=dev-input-satechi\x2dcompact.device
+
+[Service]
+Type=simple
+# Runs as root so it can grab /dev/input and write /dev/uinput.
+# launch-app.sh drops back to the desktop user for app launching.
+ExecStart=/usr/bin/kmonad /home/jledesma44/.config/kmonad/config/satechi-compact.kbd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=dev-input-satechi\x2dcompact.device
