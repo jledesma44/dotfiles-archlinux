@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+
+set -e
+
+DOTBOT_DIR="dotbot"
+DOTBOT_BIN="bin/dotbot"
+BASEDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BASE_REPO="https://github.com/jledesma44/dotfiles-base.git"
+BASE_DIR="${DOTFILES_BASE:-$(dirname "${BASEDIR}")/base}"
+
+list_profiles() {
+    local f
+    for f in "${BASEDIR}"/*.yaml; do
+        echo "  $(basename "${f}" .yaml)"
+    done
+}
+
+if [[ $# -eq 0 ]]; then
+    echo "Usage: ./install <profile> [profile...]" >&2
+    echo "Available profiles:" >&2
+    list_profiles >&2
+    exit 1
+fi
+
+for profile in "$@"; do
+    if [[ ! -f "${BASEDIR}/${profile}.yaml" ]]; then
+        echo "Unknown profile: '${profile}' (no ${profile}.yaml found)" >&2
+        echo "Available profiles:" >&2
+        list_profiles >&2
+        exit 1
+    fi
+done
+
+if [[ ! -d "${BASE_DIR}" ]]; then
+    echo ">> Cloning base dotfiles into ${BASE_DIR}"
+    git clone --recursive "${BASE_REPO}" "${BASE_DIR}"
+fi
+
+"${BASE_DIR}/install"
+
+cd "${BASEDIR}"
+git -C "${DOTBOT_DIR}" submodule sync --quiet --recursive
+git submodule update --init --recursive "${DOTBOT_DIR}"
+
+for profile in "$@"; do
+    echo ">> Installing profile: ${profile}"
+    "${BASEDIR}/${DOTBOT_DIR}/${DOTBOT_BIN}" -d "${BASEDIR}" -c "${profile}.yaml"
+done

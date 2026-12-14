@@ -1,0 +1,12 @@
+.claude/settings.local.json
+
+# matugen-generated color files
+gtk-3.0/colors.css
+gtk-4.0/colors.css
+hypr/colors/matugen.conf
+kitty/colors/matugen.conf
+waybar/colors/matugen.css
+wlogout/styles/colors.css
+
+# Backups the jledesma44.monitor display plugin keeps (last 5)
+monitors.lua.bak.*
