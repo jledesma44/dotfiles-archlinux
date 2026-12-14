@@ -17,6 +17,10 @@
     ~/.config/kitty-local: imacarch-pro/kitty
 
 - shell:
+    - command: imacarch-pro/1.Scripts/packages_install_update.zsh
+      stdout: true
+      stderr: true
+      stdin: true
     - command: imacarch-pro/1.Scripts/imacpro-hardware-fixes.zsh
       stdout: true
       stderr: true
