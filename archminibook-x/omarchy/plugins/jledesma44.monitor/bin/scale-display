@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# scale-display — scale ONE Hyprland monitor and persist it to monitors.lua
+#
+# Usage:
+#   scale-display [internal|external|focused|<CONNECTOR>] [up|down|<scale>|get|is <scale>]
+#
+# Target defaults to "focused", action defaults to "get".
+# Presets: 1  1.25  1.6  2  3  4   (requests are rounded up to a "clean" scale)
+#
+# GDK_SCALE is a single global env var, so it is tied to the built-in panel's
+# scale and only updated when the built-in display is the target.
+
+set -euo pipefail
+source "${BASH_SOURCE[0]%/*}/_display-config.sh"
+
+PRESETS=(1 1.25 1.6 2 3 4)
+
+step_preset() {
+  # step_preset <current> <next|previous>
+  awk -v cur="$1" -v dir="$2" -v list="${PRESETS[*]}" '
+    BEGIN {
+      m = split(list, p, " ")
+      best = 1; bd = 1e9
+      for (i = 1; i <= m; i++) { d = cur - p[i]; if (d < 0) d = -d; if (d < bd) { bd = d; best = i } }
+      if (dir == "next")     print p[(best < m ? best + 1 : m)]
+      else if (dir == "previous") print p[(best > 1 ? best - 1 : 1)]
+      else print p[best]
+    }'
+}
+
+MON="$(resolve_target "${1:-focused}")"
+[[ -n $MON ]] || die "could not resolve a target monitor"
+[[ $MON =~ ^[A-Za-z0-9._-]+$ ]] || die "unsafe monitor name: $MON"
+
+ACTION="${2:-get}"
+CUR_SCALE="$(mon_field "$MON" scale)"
+[[ -n $CUR_SCALE ]] || die "monitor $MON is not connected"
+
+W="$(mon_field "$MON" width)"; H="$(mon_field "$MON" height)"
+CUR_TF="$(mon_field "$MON" transform)"; [[ -n $CUR_TF ]] || CUR_TF=0
+GET_SCALE="$(managed_field "$MON" scale)"; GET_SCALE="${GET_SCALE:-$CUR_SCALE}"
+
+if [[ $ACTION == get ]]; then
+  echo "$GET_SCALE"; exit 0
+fi
+if [[ $ACTION == is ]]; then
+  [[ -n ${3:-} ]] || die "usage: scale-display <target> is <scale>"
+  [[ "$GET_SCALE" == "$(clean_scale "$3" "$W" "$H")" ]] && exit 0 || exit 1
+fi
+
+case "$ACTION" in
+  up)   REQ="$(step_preset "$CUR_SCALE" next)" ;;
+  down) REQ="$(step_preset "$CUR_SCALE" previous)" ;;
+  *)
+    [[ $ACTION =~ ^[0-9]+([.][0-9]+)?$ ]] || die "invalid scale: $ACTION"
+    awk -v s="$ACTION" 'BEGIN { exit !(s >= 0.5 && s <= 6) }' || die "scale out of range (0.5-6): $ACTION"
+    REQ="$ACTION" ;;
+esac
+
+NEW="$(clean_scale "$REQ" "$W" "$H")"
+
+apply_runtime "$MON" "$NEW" "$CUR_TF"
+upsert_managed "$MON" "$NEW" keep
+
+if is_laptop "$MON"; then
+  GDK="$(awk -v s="$NEW" 'BEGIN { printf "%d", int(s + 0.5) }')"
+  set_gdk_scale "$GDK"
+fi
+
+reload_hypr
+printf 'scale-display: %s -> scale %s%s\n' "$MON" "$NEW" \
+  "$(is_laptop "$MON" && printf ' (GDK_SCALE %s)' "${GDK:-}")"

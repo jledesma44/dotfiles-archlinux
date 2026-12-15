@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "jledesma44.omarchy-imager",
+  "name": "Omarchy Imager",
+  "version": "1.0.0",
+  "author": "jledesma44",
+  "description": "Flash an ISO image to a USB drive or external SSD",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Omarchy Imager",
+    "description": "Flash an ISO image to a USB drive or external SSD",
+    "category": "System",
+    "allowMultiple": false
+  }
+}
