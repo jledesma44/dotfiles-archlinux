@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# imager-write <image> <device> — flash an ISO/IMG to a whole disk.
+#
+# Runs as root (Panel.qml invokes it via `pkexec`). It re-validates the
+# target itself, because it is the process actually holding root — the panel
+# only ever offers safe targets but is not the security boundary.
+#
+# Progress protocol on stdout (parsed by Panel.qml):
+#   status:unmounting | status:writing | status:syncing
+#   progress:<0-100>
+#   ERROR:<message>          (also exits non-zero)
+
+set -euo pipefail
+
+err() { printf 'ERROR:%s\n' "$*"; exit 1; }
+
+img="${1:-}"
+dev="${2:-}"
+[[ -n "$img" && -n "$dev" ]] || err "usage: imager-write <image> <device>"
+[[ -f "$img" && -r "$img" ]] || err "image not found or unreadable: $img"
+[[ -b "$dev" ]] || err "not a block device: $dev"
+
+base="$(basename "$dev")"
+[[ -e "/sys/block/$base" ]] || err "not a whole disk: $dev"
+
+# Never the disk the system booted from.
+root_src="$(findmnt -no SOURCE / 2>/dev/null | sed 's/\[.*\]//' || true)"
+if [[ -n "$root_src" ]]; then
+  boot_disk="$(lsblk -nrso NAME "$root_src" 2>/dev/null | tail -1 || true)"
+  [[ -n "$boot_disk" && "$base" == "$boot_disk" ]] && err "refusing to write to the system disk ($dev)"
+fi
+
+# Removable / USB / hotplug only.
+removable="$(cat "/sys/block/$base/removable" 2>/dev/null || echo 0)"
+tran="$(lsblk -dnro TRAN "$dev" 2>/dev/null | head -1 || true)"
+hotplug="$(lsblk -dnro HOTPLUG "$dev" 2>/dev/null | head -1 || true)"
+if [[ "$removable" != "1" && "$tran" != "usb" && "$hotplug" != "1" ]]; then
+  err "target is not a removable/USB disk ($dev)"
+fi
+
+# Uncompressed size (for progress + a sanity check). Empty = unknown.
+total=""
+case "${img,,}" in
+  *.xz)  reader=(xz -dc -- "$img")
+         total="$(xz --robot --list -- "$img" 2>/dev/null | awk -F'\t' '$1=="file"{print $5; exit}' || true)" ;;
+  *.zst) reader=(zstd -dcq -- "$img")
+         total="$(zstd -lv -- "$img" 2>/dev/null | awk -F': *' '/Decompressed [Ss]ize/{gsub(/[^0-9].*$/,"",$2); print $2; exit}' || true)" ;;
+  *.gz)  reader=(gzip -dc -- "$img")
+         total="$(gzip -l "$img" 2>/dev/null | awk 'NR==2{print $2; exit}' || true)" ;;
+  *)     reader=(cat -- "$img")
+         total="$(stat -c '%s' "$img" 2>/dev/null || true)" ;;
+esac
+[[ "$total" =~ ^[0-9]+$ ]] || total=""
+
+devsize="$(blockdev --getsize64 "$dev" 2>/dev/null || echo 0)"
+if [[ -n "$total" && "$devsize" -gt 0 && "$total" -gt "$devsize" ]]; then
+  err "image ($total bytes) does not fit on $dev ($devsize bytes)"
+fi
+
+# --- unmount anything on the target ---------------------------------------
+echo "status:unmounting"
+udisksctl unmount -b "$dev" >/dev/null 2>&1 || true
+while read -r part; do
+  [[ -n "$part" && "$part" != "$base" ]] || continue
+  udisksctl unmount -b "/dev/$part" >/dev/null 2>&1 || true
+  umount -f "/dev/$part" >/dev/null 2>&1 || true
+done < <(lsblk -nro NAME "$dev" 2>/dev/null)
+
+# --- write ---------------------------------------------------------------
+echo "status:writing"
+[[ -n "$total" ]] || echo "progress:0"
+
+parse_progress() {
+  local line bytes pct
+  while IFS= read -r line; do
+    [[ "$line" == *"bytes"*"copied"* || "$line" == *"bytes"*" copied"* ]] || continue
+    bytes="${line%% bytes*}"; bytes="${bytes##* }"
+    [[ "$bytes" =~ ^[0-9]+$ ]] || continue
+    if [[ -n "$total" && "$total" -gt 0 ]]; then
+      pct=$(( bytes * 100 / total ))
+      (( pct > 100 )) && pct=100
+      echo "progress:$pct"
+    fi
+  done
+}
+
+set -o pipefail
+# No oflag=direct: some USB bridges reject O_DIRECT for a 4M block size.
+# conv=fsync + the explicit sync below guarantee the data is on the medium.
+"${reader[@]}" | dd of="$dev" bs=4M conv=fsync status=progress \
+  2> >(tr '\r' '\n' | parse_progress)
+
+echo "status:syncing"
+sync
+blockdev --rereadpt "$dev" >/dev/null 2>&1 || partprobe "$dev" >/dev/null 2>&1 || true
+
+echo "progress:100"
+echo "status:done"

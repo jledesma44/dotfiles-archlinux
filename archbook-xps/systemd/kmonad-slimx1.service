@@ -1,0 +1,17 @@
+[Unit]
+Description=KMonad for Satechi Slim X1 (Bluetooth)
+# Tied to the device unit the udev rule creates: starts when the keyboard
+# connects, stops when it disconnects.
+BindsTo=dev-input-slimx1.device
+After=dev-input-slimx1.device
+
+[Service]
+Type=simple
+# Runs as root so it can grab /dev/input and write /dev/uinput.
+# launch-app.sh drops back to the desktop user for app launching.
+ExecStart=/usr/bin/kmonad /home/jledesma44/.config/kmonad/config/slim-x1.kbd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=dev-input-slimx1.device

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# rotate-display — rotate one Hyprland monitor and persist it to monitors.lua
+#
+# Usage:
+#   rotate-display [internal|external|focused|<CONNECTOR>] \
+#                  [landscape|portrait|flipped|portrait-flipped|cycle|get|orientation|is <name>]
+#   rotate-display state           # JSON: {"<name>":{"transform":N,"orientation":"..."}}
+#
+# Target defaults to "focused", action defaults to "cycle" (landscape <-> portrait).
+# Orientation is mount-offset aware (see _display-config.sh): on a panel that is
+# physically rotated, "landscape" still means an upright image.
+
+set -euo pipefail
+source "${BASH_SOURCE[0]%/*}/_display-config.sh"
+
+if [[ ${1:-} == state ]]; then
+  out="{}"
+  while read -r name tf; do
+    [[ -n $name ]] || continue
+    out="$(jq -c --arg n "$name" --argjson t "${tf:-0}" \
+      --arg o "$(transform_orientation "$name" "$tf")" \
+      '.[$n] = {transform: $t, orientation: $o}' <<<"$out")"
+  done < <(hyprctl monitors -j | jq -r '.[] | "\(.name) \(.transform)"')
+  echo "$out"
+  exit 0
+fi
+
+MON="$(resolve_target "${1:-focused}")"
+[[ -n $MON ]] || die "could not resolve a target monitor"
+[[ $MON =~ ^[A-Za-z0-9._-]+$ ]] || die "unsafe monitor name: $MON"
+
+ACTION="${2:-cycle}"
+CUR_TF="$(mon_field "$MON" transform)"
+[[ -n $CUR_TF ]] || die "monitor $MON is not connected"
+
+GET_TF="$(managed_field "$MON" transform)"; GET_TF="${GET_TF:-$CUR_TF}"
+
+case "$ACTION" in
+  get)         echo "$GET_TF"; exit 0 ;;
+  orientation) transform_orientation "$MON" "$GET_TF"; exit 0 ;;
+  is)
+    [[ -n ${3:-} ]] || die "usage: rotate-display <target> is <orientation>"
+    [[ $GET_TF == "$(orientation_transform "$MON" "$3")" ]] && exit 0 || exit 1 ;;
+esac
+
+if [[ $ACTION == cycle ]]; then
+  if [[ $GET_TF == "$(orientation_transform "$MON" landscape)" ]]; then
+    T="$(orientation_transform "$MON" portrait)"
+  else
+    T="$(orientation_transform "$MON" landscape)"
+  fi
+else
+  T="$(orientation_transform "$MON" "$ACTION")"
+fi
+
+CUR_SCALE="$(mon_field "$MON" scale)"; [[ -n $CUR_SCALE ]] || CUR_SCALE="$(default_scale)"
+apply_runtime "$MON" "${CUR_SCALE:-1}" "$T"
+upsert_managed "$MON" keep "$T"
+reload_hypr
+printf 'rotate-display: %s -> %s (transform %s)\n' "$MON" "$(transform_orientation "$MON" "$T")" "$T"

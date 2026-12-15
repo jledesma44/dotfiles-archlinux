@@ -1,0 +1,314 @@
+#!/usr/bin/env bash
+# auto-rotate — follow the built-in accelerometer and rotate the panel to match.
+#
+# Usage:
+#   auto-rotate [status]          # on/off
+#   auto-rotate on|off|toggle     # start/stop the daemon ("tablet mode" switch)
+#   auto-rotate is on|off         # exit 0/1 only, for menu `checked:`
+#   auto-rotate once              # apply the current tilt once and exit
+#   auto-rotate orientation       # print the orientation the tilt implies
+#   auto-rotate run               # daemon loop (what auto-rotate.service runs)
+#   auto-rotate restore           # undo `on`: rotation and touchpad
+#   auto-rotate calibrate         # learn this machine's accelerometer reference
+#   auto-rotate flip              # swap which way 90 degrees turns
+#
+# The MiniBook X has no tablet-mode switch (no ACPI VGBS, no intel-vbtn device),
+# so the fold cannot be detected: rotation follows the accelerometer only while
+# this daemon runs, and on/off/toggle is the tablet-mode switch.
+#
+# Rotation is applied at runtime via hyprctl and never written to monitors.lua,
+# so the orientation you chose by hand stays the persisted default and comes
+# back when the daemon stops. The touchpad is also disabled at runtime while
+# the daemon runs (folded flat it would otherwise take palm presses) and
+# comes back when the daemon stops.
+#
+# The keyboard is deliberately left alone - two mechanisms were tried and
+# both failed unsafely. Hyprland's per-device `enabled` flag is unreliable
+# on a keyboard in this Hyprland version (0.56.2): one run left typing fully
+# live, another left a key stuck auto-repeating. An exclusive evdev grab
+# (EVIOCGRAB) does block typing, but has no software escape hatch by
+# construction - with the touchpad also disabled, a stuck or crashed grab is
+# a hard lockout with no way back except a forced reboot (hit once,
+# 2026-10-03). Not worth the risk for keeping a folded-back keyboard quiet.
+
+set -euo pipefail
+source "${BASH_SOURCE[0]%/*}/_display-config.sh"
+
+CONF="${AUTO_ROTATE_CONF:-$HOME/.config/hypr/auto-rotate.conf}"
+SERVICE=auto-rotate.service
+
+conf_get() {
+  [[ -f $CONF ]] || return 0
+  # Trailing `|| true`: under pipefail, grep finding no match (an absent
+  # key - normal, since calibrate/flip only ever write REF_ANGLE/SWAP) would
+  # otherwise fail the whole pipeline and, under set -e, abort the script.
+  grep -E "^[[:space:]]*$1=" "$CONF" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true
+}
+
+# REF_ANGLE: in-plane gravity angle (degrees) with the screen upright landscape.
+# SWAP:      1 if a 90-degree turn lands on the opposite portrait.
+# FLAT:      minimum in-plane share of gravity; below it the screen is too
+#            horizontal to have an opinion, so the current rotation is held.
+# MARGIN:    degrees of slack around each 90-degree step.
+# TOUCHPAD_DEVICE: hyprctl device name for the touchpad; defaults to
+#            `omarchy-hw-touchpad`. A real libinput send-events toggle, so
+#            Hyprland's `enabled` flag works here (unlike the keyboard).
+REF_ANGLE="$(conf_get REF_ANGLE)"; REF_ANGLE="${REF_ANGLE:-180}"
+SWAP="$(conf_get SWAP)";           SWAP="${SWAP:-0}"
+INTERVAL="$(conf_get INTERVAL)";   INTERVAL="${INTERVAL:-0.6}"
+STABLE="$(conf_get STABLE)";       STABLE="${STABLE:-3}"
+FLAT="$(conf_get FLAT)";           FLAT="${FLAT:-0.45}"
+MARGIN="$(conf_get MARGIN)";       MARGIN="${MARGIN:-12}"
+TARGET="$(conf_get TARGET)";       TARGET="${TARGET:-internal}"
+TOUCHPAD_DEVICE="$(conf_get TOUCHPAD_DEVICE)"
+[[ -n $TOUCHPAD_DEVICE ]] || TOUCHPAD_DEVICE="$(omarchy-hw-touchpad 2>/dev/null || true)"
+
+# ---- accelerometer ---------------------------------------------------------
+
+accel_dir() {
+  local d
+  for d in /sys/bus/iio/devices/iio:device*; do
+    [[ -r $d/in_accel_x_raw ]] && { printf '%s' "$d"; return 0; }
+  done
+  return 1
+}
+
+ACCEL="$(accel_dir || true)"
+
+read_accel() {
+  [[ -n $ACCEL ]] || die "no accelerometer under /sys/bus/iio/devices"
+  printf '%s %s %s' "$(<"$ACCEL/in_accel_x_raw")" \
+                    "$(<"$ACCEL/in_accel_y_raw")" \
+                    "$(<"$ACCEL/in_accel_z_raw")"
+}
+
+# plane_angle <x> <y> <z> — gravity angle in the screen plane, or empty if flat
+plane_angle() {
+  awk -v x="$1" -v y="$2" -v z="$3" -v flat="$FLAT" 'BEGIN {
+    ip = sqrt(x*x + y*y); tot = sqrt(x*x + y*y + z*z)
+    if (tot == 0 || ip / tot < flat) exit 0
+    a = atan2(y, x) * 57.29577951308232
+    if (a < 0) a += 360
+    printf "%.2f\n", a
+  }'
+}
+
+# tilt_orientation — rotate-display orientation name, or empty to hold.
+# One awk call and three builtin reads per sample, so the daemon can poll
+# without showing up in top.
+tilt_orientation() {
+  local x y z
+  [[ -n $ACCEL ]] || die "no accelerometer under /sys/bus/iio/devices"
+  read -r x < "$ACCEL/in_accel_x_raw"
+  read -r y < "$ACCEL/in_accel_y_raw"
+  read -r z < "$ACCEL/in_accel_z_raw"
+  awk -v x="$x" -v y="$y" -v z="$z" -v ref="$REF_ANGLE" -v swap="$SWAP" \
+      -v flat="$FLAT" -v margin="$MARGIN" 'BEGIN {
+    ip = sqrt(x*x + y*y); tot = sqrt(x*x + y*y + z*z)
+    if (tot == 0 || ip / tot < flat) exit 0
+    a = atan2(y, x) * 57.29577951308232; if (a < 0) a += 360
+    d = (a - ref) % 360; if (d < 0) d += 360
+    q = int((d + 45) / 90) % 4
+    off = d - q * 90; if (off < 0) off = -off
+    if (off > 180) off = 360 - off
+    if (off > 45 - margin) exit 0
+    if      (q == 1) print (swap ? "portrait-flipped" : "portrait")
+    else if (q == 2) print "flipped"
+    else if (q == 3) print (swap ? "portrait" : "portrait-flipped")
+    else             print "landscape"
+  }'
+}
+
+# ---- applying --------------------------------------------------------------
+
+monitor_scale() {
+  local sc; sc="$(mon_field "$1" scale)"
+  [[ -n $sc ]] || sc="$(default_scale)"
+  printf '%s' "${sc:-1}"
+}
+
+apply_transform() {
+  local mon="$1" tf="$2"
+  [[ "$(mon_field "$mon" transform)" == "$tf" ]] && return 0
+  apply_runtime "$mon" "$(monitor_scale "$mon")" "$tf"
+}
+
+apply_orientation() {
+  apply_transform "$1" "$(orientation_transform "$1" "$2")"
+}
+
+restore_persisted() {
+  local mon tf
+  mon="$(resolve_target "$TARGET" 2>/dev/null || true)"
+  [[ -n $mon ]] || return 0
+  tf="$(managed_field "$mon" transform)"
+  [[ -n $tf ]] || return 0
+  apply_transform "$mon" "$tf"
+}
+
+# ---- touchpad ---------------------------------------------------------------
+#
+# Folded flat in tablet mode, the touchpad sits against a palm or a surface
+# with nothing useful to report. There's no hardware fold sensor to key off
+# (see the header comment), so the daemon ties the touchpad to the detected
+# ORIENTATION instead: disabled whenever the panel isn't landscape, enabled
+# the moment it reads landscape again. Confirmed 2026-10-04: tying it to the
+# service's on/off state instead (disable at start, enable at stop) left the
+# touchpad dead after unfolding back to laptop use, since turning the whole
+# feature off is a separate, manual step nobody does mid-session. ExecStartPre
+# /ExecStopPost (see disable_inputs/enable_inputs below) remain as a one-shot
+# clamp and a guaranteed-recovery safety net around that live tracking. The
+# keyboard is deliberately left alone - see the header comment for why.
+
+TOUCHPAD_DISABLED_FILE="$HOME/.local/state/omarchy/toggles/hypr/touchpad-disabled-name"
+
+set_device_enabled() {
+  local name="$1" enabled="$2" quoted
+  [[ -n $name ]] || return 0
+  quoted=${name//\\/\\\\}; quoted=${quoted//\"/\\\"}
+  hyprctl eval "hl.device({ name = \"$quoted\", enabled = $enabled })" >/dev/null 2>&1 || true
+}
+
+disable_inputs() { set_device_enabled "$TOUCHPAD_DEVICE" false; }
+
+enable_inputs() {
+  # Defer to a touchpad the user separately disabled for good (the
+  # XF86TouchpadOff key / Omarchy's own touchpad toggle) - tablet mode owns
+  # it for its own duration but leaves that switch alone otherwise.
+  [[ -f $TOUCHPAD_DISABLED_FILE ]] || set_device_enabled "$TOUCHPAD_DEVICE" true
+}
+
+# sync_touchpad_for_orientation <orientation> - called from the daemon loop
+# every time a new orientation is confirmed, so the touchpad tracks fold
+# state live instead of only at service start/stop.
+sync_touchpad_for_orientation() {
+  if [[ "$1" == landscape ]]; then enable_inputs; else disable_inputs; fi
+}
+
+# ---- daemon ----------------------------------------------------------------
+#
+# The tilt is read from sysfs only, so idle cost is three small file reads per
+# interval. hyprctl is touched only when a new orientation has held for STABLE
+# samples, which also means a rotation set by hand is left alone until the
+# machine is physically turned again.
+
+run_daemon() {
+  local want last="" applied="" count=0 mon
+  trap 'exit 0' INT TERM
+  while :; do
+    want="$(tilt_orientation)"
+    if [[ -n $want ]]; then
+      if [[ $want == "$last" ]]; then count=$(( count + 1 )); else last="$want"; count=1; fi
+      if (( count >= STABLE )) && [[ $want != "$applied" ]]; then
+        mon="$(resolve_target "$TARGET" 2>/dev/null || true)"
+        if [[ -n $mon && "$(mon_field "$mon" dpmsStatus)" == true ]]; then
+          apply_orientation "$mon" "$want" && applied="$want"
+          sync_touchpad_for_orientation "$want"
+        fi
+      fi
+    fi
+    sleep "$INTERVAL"
+  done
+}
+
+# ---- calibration -----------------------------------------------------------
+
+conf_set() {
+  local k="$1" v="$2"
+  if [[ -f $CONF ]] && grep -qE "^[[:space:]]*$k=" "$CONF"; then
+    sed -i -E "s|^[[:space:]]*$k=.*|$k=$v|" "$CONF"
+  else
+    [[ -f $CONF ]] || cat > "$CONF" <<'HEADER'
+# auto-rotate — accelerometer reference for the built-in panel.
+# Written by `auto-rotate calibrate` and `auto-rotate flip`; safe to edit.
+#   REF_ANGLE  in-plane gravity angle, in degrees, at upright landscape
+#   SWAP       1 to swap which portrait a 90-degree turn lands on
+#   INTERVAL   seconds between accelerometer samples
+#   STABLE     agreeing samples required before rotating
+#   FLAT       minimum in-plane share of gravity (lower = rotates when flatter)
+#   MARGIN     degrees of slack around each 90-degree step
+#   TARGET     rotate-display target (internal | external | <CONNECTOR>)
+#   TOUCHPAD_DEVICE   hyprctl device name for the touchpad
+HEADER
+    printf '%s=%s\n' "$k" "$v" >> "$CONF"
+  fi
+}
+
+sample_angle() {
+  local x y z a
+  read -r x y z < <(read_accel)
+  a="$(plane_angle "$x" "$y" "$z")"
+  [[ -n $a ]] || die "the screen is too flat to read a tilt - hold it more upright and retry"
+  printf '%s' "$a"
+}
+
+calibrate() {
+  [[ -t 0 ]] || die "calibrate needs a terminal"
+  local mon a1 want
+  mon="$(resolve_target "$TARGET")"
+  [[ -n $mon ]] || die "could not resolve the $TARGET monitor"
+
+  echo "auto-rotate calibration for $mon - two steps."
+  echo
+  read -r -p "1/2  Hold the machine the normal way up, screen upright. Press Enter. "
+  a1="$(sample_angle)"
+  conf_set REF_ANGLE "$a1"
+  REF_ANGLE="$a1"
+  echo "     upright landscape = ${a1} degrees"
+  echo
+  read -r -p "2/2  Now turn it 90 degrees, either way, and hold it there. Press Enter. "
+  want="$(tilt_orientation)"
+  [[ $want == portrait || $want == portrait-flipped ]] ||
+    die "read '$want' instead of a portrait - hold it at a cleaner 90 degrees and retry"
+  apply_orientation "$mon" "$want"
+  echo
+  read -r -p "     Is the picture the right way up? [y/N] " ans
+  if [[ ${ans,,} != y* ]]; then
+    SWAP=$(( 1 - SWAP )); conf_set SWAP "$SWAP"
+    want="$(tilt_orientation)"
+    apply_orientation "$mon" "$want"
+    echo "     flipped - portrait now uses '$want'"
+  fi
+  echo
+  restore_persisted
+  echo "Saved to $CONF. Turn rotation on with: auto-rotate on"
+}
+
+# ---- service ---------------------------------------------------------------
+
+is_on() { systemctl --user is-active --quiet "$SERVICE"; }
+
+case "${1:-status}" in
+  on)      systemctl --user start "$SERVICE" ;;
+  off)     systemctl --user stop "$SERVICE" ;;
+  toggle)  if is_on; then systemctl --user stop "$SERVICE"; else systemctl --user start "$SERVICE"; fi ;;
+  status)  if is_on; then echo on; else echo off; fi ;;
+  is)
+    case "${2:-}" in
+      on)  if is_on; then exit 0; else exit 1; fi ;;
+      off) if is_on; then exit 1; else exit 0; fi ;;
+      *)   die "usage: auto-rotate is on|off" ;;
+    esac ;;
+  orientation)
+    o="$(tilt_orientation)"; [[ -n $o ]] && echo "$o" || echo "(screen too flat to tell)" ;;
+  once)
+    mon="$(resolve_target "$TARGET")"
+    [[ -n $mon ]] || die "could not resolve the $TARGET monitor"
+    o="$(tilt_orientation)"
+    [[ -n $o ]] || die "the screen is too flat to read a tilt"
+    apply_orientation "$mon" "$o"
+    printf 'auto-rotate: %s -> %s\n' "$mon" "$o" ;;
+  run)        run_daemon ;;
+  disable-inputs) disable_inputs ;;
+  enable-inputs)  enable_inputs ;;
+  restore)
+    restore_persisted
+    enable_inputs ;;
+  calibrate)  calibrate ;;
+  flip)
+    SWAP=$(( 1 - SWAP )); conf_set SWAP "$SWAP"
+    echo "auto-rotate: SWAP=$SWAP" ;;
+  -h | --help | help)
+    sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command: $1 (try --help)" ;;
+esac

@@ -1,0 +1,7 @@
+# Satechi Slim X1 (Bluetooth keyboard) for KMonad.
+# - Gives the keyboard a stable path, /dev/input/slimx1, whichever eventN it gets
+#   (slim-x1.kbd reads from that path).
+# - TAG+="systemd" creates dev-input-slimx1.device, so kmonad-slimx1.service starts
+#   when the keyboard connects and stops when it disconnects or sleeps.
+# Find these values for another keyboard with: grep -B5 kbd /proc/bus/input/devices
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/vendor}=="03f6", ATTRS{id/product}=="0001", ATTRS{name}=="Slim X1 Keyboard", SYMLINK+="input/slimx1", TAG+="systemd"
