@@ -1,0 +1,27 @@
+- defaults:
+    link:
+      relink: true
+      create: true
+
+- clean: ["~", "~/.config"]
+
+- create:
+    - ~/Development
+    - ~/Writing
+    - ~/Bin
+
+- link:
+    ~/.config/hypr: imacarch/hypr
+    ~/.config/kmonad: imacarch/kmonad
+    ~/.config/omarchy: imacarch/omarchy
+    ~/.config/kitty-local: imacarch/kitty
+
+- shell:
+    - command: imacarch/1.Scripts/packages_install_update.zsh
+      stdout: true
+      stderr: true
+      stdin: true
+    - command: imacarch/1.Scripts/setup-kmonad.zsh
+      stdout: true
+      stderr: true
+      stdin: true
