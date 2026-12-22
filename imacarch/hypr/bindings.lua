@@ -25,3 +25,6 @@
 -- Logitech MX Keys examples:
 -- o.bind("SUPER + H", nil, "voxtype record toggle")
 -- o.bind("SUPER + PERIOD", nil, { panel = "omarchy.emojis" })
+
+-- Keyboard hints: label the clickable items of the focused window, type a label to click it.
+o.bind("SUPER + SEMICOLON", "Hints", { panel = "jledesma44.hints" })

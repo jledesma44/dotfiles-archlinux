@@ -1,0 +1,9 @@
+{
+  "status.loading": "Finding buttons…",
+  "status.noWindow": "No window is focused",
+  "status.notAccessible": "This app doesn't share its buttons",
+  "status.noItems": "No buttons found in this window",
+  "status.failed": "Couldn't read this window",
+  "notify.title": "Hints",
+  "notify.failed": "Couldn't click that item"
+}

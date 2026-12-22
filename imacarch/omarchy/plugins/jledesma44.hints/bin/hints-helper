@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Find the clickable elements of the focused window through AT-SPI and press one.
+
+  hints-helper [--address 0x...]
+
+Prints one JSON line: {"window": {...}, "items": [{"x", "y", "w", "h", "role"}]},
+with positions in global logical pixels, or {"error": "..."}. Then reads one
+line from stdin, "press N" or "cancel", acts on it, prints {"ok": ..., "how": ...}
+and exits. The whole run ends after DEADLINE seconds.
+"""
+import signal
+
+DEADLINE = 60
+signal.signal(signal.SIGALRM, signal.SIG_DFL)
+signal.alarm(DEADLINE)
+
+import json, os, subprocess, sys, time, warnings
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
+import gi
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi
+
+SCAN_SECONDS = 2.0
+MAX_NODES = 8000
+MAX_ITEMS = 600
+
+CLICKABLE = {
+    "push button", "toggle button", "link", "menu item", "check box", "radio button",
+    "combo box", "page tab", "entry", "text", "password text", "list item", "tree item",
+    "check menu item", "radio menu item", "spin button", "slider", "icon", "table cell",
+    "button", "menu", "table column header", "table row header", "tree table", "toggle switch",
+}
+CONTAINERS = {
+    "frame", "window", "panel", "filler", "section", "scroll pane", "viewport", "layered pane",
+    "split pane", "tool bar", "menu bar", "page tab list", "tree", "list", "table", "document web",
+    "document frame", "application", "unknown", "redundant object", "notification", "static", "label",
+    "heading", "paragraph", "image", "separator", "status bar", "scroll bar", "embedded",
+    "landmark", "table row", "article", "form", "grouping", "group", "region", "navigation",
+    "list box", "block quote", "content deletion", "content insertion", "footer", "header",
+}
+EDITABLE = {"entry", "text", "password text", "spin button"}
+ACTION_PREFERENCE = ("press", "click", "activate", "jump", "open", "toggle", "select",
+                     "expand or contract", "showmenu")
+
+
+def out(obj):
+    sys.stdout.write(json.dumps(obj, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def hyprctl_json(*args):
+    r = subprocess.run(["timeout", "3", "hyprctl", *args, "-j"], capture_output=True, text=True)
+    return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def target_window(address):
+    if address:
+        for c in hyprctl_json("clients") or []:
+            if c.get("address") == address:
+                return c
+        return None
+    w = hyprctl_json("activewindow")
+    return w if w and w.get("address") else None
+
+
+def ancestors(pid):
+    chain = []
+    for _ in range(8):
+        if pid <= 1:
+            break
+        chain.append(pid)
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                pid = int(f.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return chain
+
+
+def find_app(pid):
+    desktop = Atspi.get_desktop(0)
+    best = None
+    for i in range(desktop.get_child_count()):
+        app = desktop.get_child_at_index(i)
+        if app is None:
+            continue
+        try:
+            apid = app.get_process_id()
+        except Exception:
+            continue
+        if apid == pid:
+            return app
+        if pid in ancestors(apid):
+            best = best or app
+    return best
+
+
+def states(node):
+    try:
+        return node.get_state_set()
+    except Exception:
+        return None
+
+
+def is_showing(node):
+    st = states(node)
+    return bool(st) and st.contains(Atspi.StateType.SHOWING) and st.contains(Atspi.StateType.VISIBLE)
+
+
+def find_frame(app, window):
+    title = window.get("title") or ""
+    width, height = window["size"]
+    frames = []
+    for i in range(app.get_child_count()):
+        f = app.get_child_at_index(i)
+        if f is None:
+            continue
+        try:
+            name = f.get_name() or ""
+            ext = f.get_extents(Atspi.CoordType.WINDOW)
+        except Exception:
+            continue
+        st = states(f)
+        score = 0
+        if name and name == title:
+            score += 4
+        if st and st.contains(Atspi.StateType.ACTIVE):
+            score += 2
+        if abs(ext.width - width) <= 2 and abs(ext.height - height) <= 2:
+            score += 2
+        if is_showing(f):
+            score += 1
+        frames.append((score, i, f))
+    if not frames:
+        return None
+    frames.sort(key=lambda x: (-x[0], x[1]))
+    return frames[0][2]
+
+
+def actions_of(node):
+    try:
+        iface = node.get_action_iface()
+        if iface is None:
+            return []
+        return [(Atspi.Action.get_action_name(iface, i) or "").lower() for i in range(iface.get_n_actions())]
+    except Exception:
+        return []
+
+
+def wanted(role, acts):
+    if role in CLICKABLE:
+        return True
+    if role in CONTAINERS:
+        return False
+    return any(a.startswith(ACTION_PREFERENCE) for a in acts)
+
+
+def scan(frame, window, chromium=False, scale=1.0):
+    wx, wy = window["at"]
+    ww, wh = window["size"]
+    found = {}
+    order = []
+    stack = [(frame, False)]
+    nodes = 0
+    start = time.monotonic()
+    while stack and nodes < MAX_NODES and time.monotonic() - start < SCAN_SECONDS:
+        node, in_doc = stack.pop()
+        nodes += 1
+        showing = node is frame or is_showing(node)
+        if not showing and not chromium:
+            continue
+        try:
+            role = node.get_role_name()
+            count = node.get_child_count()
+        except Exception:
+            continue
+        child_in_doc = in_doc or role == "document web"
+        if chromium and in_doc and count > 0 and node is not frame:
+            try:
+                b = node.get_extents(Atspi.CoordType.WINDOW)
+                bx, by, bw, bh = b.x / scale, b.y / scale, b.width / scale, b.height / scale
+                if bw > 0 and bh > 0 and (bx >= ww or by >= wh or bx + bw <= 0 or by + bh <= 0):
+                    continue
+            except Exception:
+                pass
+        for i in range(count - 1, -1, -1):
+            try:
+                child = node.get_child_at_index(i)
+            except Exception:
+                child = None
+            if child is not None:
+                stack.append((child, child_in_doc))
+        if node is frame or not showing:
+            continue
+        acts = actions_of(node)
+        if not wanted(role, acts):
+            continue
+        try:
+            e = node.get_extents(Atspi.CoordType.WINDOW)
+        except Exception:
+            continue
+        ex, ey, ew, eh = e.x, e.y, e.width, e.height
+        if chromium and in_doc and scale > 0:
+            ex, ey, ew, eh = ex / scale, ey / scale, ew / scale, eh / scale
+        if ew <= 1 or eh <= 1:
+            continue
+        x0, y0 = round(max(ex, 0)), round(max(ey, 0))
+        x1, y1 = round(min(ex + ew, ww)), round(min(ey + eh, wh))
+        if x1 - x0 < 2 or y1 - y0 < 2:
+            continue
+        key = (x0, y0, x1, y1)
+        if key not in found:
+            order.append(key)
+        found[key] = (node, role)
+    items, refs = [], []
+    for key in order[:MAX_ITEMS]:
+        node, role = found[key]
+        x0, y0, x1, y1 = key
+        items.append({"x": wx + x0, "y": wy + y0, "w": x1 - x0, "h": y1 - y0, "role": role})
+        refs.append((node, role))
+    return items, refs, {"nodes": nodes, "seconds": round(time.monotonic() - start, 3),
+                         "truncated": bool(stack)}
+
+
+def press(node, role):
+    if role in EDITABLE:
+        try:
+            comp = node.get_component_iface()
+            if comp is not None and comp.grab_focus():
+                return True, "focus"
+        except Exception:
+            pass
+    try:
+        iface = node.get_action_iface()
+    except Exception:
+        iface = None
+    if iface is not None:
+        names = [(Atspi.Action.get_action_name(iface, i) or "").lower() for i in range(iface.get_n_actions())]
+        for pref in ACTION_PREFERENCE:
+            for i, name in enumerate(names):
+                if name.startswith(pref):
+                    try:
+                        if iface.do_action(i):
+                            return True, "action " + name
+                    except Exception:
+                        pass
+        if names:
+            try:
+                if iface.do_action(0):
+                    return True, "action " + names[0]
+            except Exception:
+                pass
+    try:
+        comp = node.get_component_iface()
+        if comp is not None and comp.grab_focus():
+            return True, "focus"
+    except Exception:
+        pass
+    return False, "no action"
+
+
+def main(argv):
+    address = None
+    if len(argv) == 2 and argv[0] == "--address":
+        address = argv[1]
+    elif argv:
+        print(__doc__, file=sys.stderr)
+        return 2
+    window = target_window(address)
+    if not window:
+        out({"error": "no focused window"})
+        return 1
+    win = {"address": window["address"], "class": window.get("class", "")[:100],
+           "x": window["at"][0], "y": window["at"][1], "w": window["size"][0], "h": window["size"][1]}
+    app = find_app(window["pid"])
+    if app is None:
+        out({"error": "not accessible", "window": win})
+        return 1
+    frame = find_frame(app, window)
+    if frame is None:
+        out({"error": "no accessible window", "window": win})
+        return 1
+    try:
+        chromium = (app.get_toolkit_name() or "") == "Chromium"
+    except Exception:
+        chromium = False
+    scale = 1.0
+    for m in hyprctl_json("monitors") or []:
+        if m.get("id") == window.get("monitor"):
+            scale = float(m.get("scale") or 1.0)
+    items, refs, stats = scan(frame, window, chromium, scale)
+    stats["chromium"] = chromium
+    stats["scale"] = scale
+    out({"window": win, "items": items, "stats": stats})
+
+    line = sys.stdin.readline().strip()
+    if line.startswith("press "):
+        try:
+            index = int(line[6:])
+        except ValueError:
+            index = -1
+        if 0 <= index < len(refs):
+            ok, how = press(*refs[index])
+            out({"ok": ok, "how": how})
+            return 0 if ok else 1
+        out({"ok": False, "how": "bad index"})
+        return 1
+    out({"ok": True, "how": "cancelled"})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

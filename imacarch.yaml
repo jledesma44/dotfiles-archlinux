@@ -15,6 +15,9 @@
     ~/.config/kmonad: imacarch/kmonad
     ~/.config/omarchy: imacarch/omarchy
     ~/.config/kitty-local: imacarch/kitty
+    ~/.config/obsidian/user-flags.conf: imacarch/app-flags/obsidian/user-flags.conf
+    ~/.config/chromium-flags.conf: imacarch/app-flags/chromium-flags.conf
+    ~/.config/spotify-flags.conf: imacarch/app-flags/spotify-flags.conf
 
 - shell:
     - command: imacarch/1.Scripts/packages_install_update.zsh
