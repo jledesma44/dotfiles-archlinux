@@ -27,4 +27,19 @@
 -- o.bind("SUPER + PERIOD", nil, { panel = "omarchy.emojis" })
 
 -- Keyboard hints: label the clickable items of the focused window, type a label to click it.
-o.bind("SUPER + SEMICOLON", "Hints", { panel = "jledesma44.hints" })
+-- In Firefox, hand the key to Surfingkeys' link hints instead.
+local function hints()
+  local window = hl.get_active_window()
+  local class = ((window and window.class) or ""):lower()
+  if class:find("^firefox") then
+    hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "F", state = "down" }))
+    hl.timer(function()
+      hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "F", state = "up" }))
+    end, { timeout = 50, type = "oneshot" })
+  else
+    hl.exec_cmd("omarchy-shell shell toggle jledesma44.hints")
+  end
+end
+
+o.bind("SUPER + SEMICOLON", "Hints", hints)
+o.bind("SUPER + SHIFT + SEMICOLON", "Hints on the app itself", { panel = "jledesma44.hints" })
