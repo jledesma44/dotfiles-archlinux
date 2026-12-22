@@ -10,8 +10,8 @@ NC='\033[0m'
 # Repo root, derived from this script's location (works from any clone path)
 DOTFILES_DIR="${0:A:h:h:h}"
 
-PACMAN_LIST="${DOTFILES_DIR}/imacarch-pro/2.Package-lists/pkglist_pacman.txt"
-YAY_LIST="${DOTFILES_DIR}/imacarch-pro/2.Package-lists/pkglist_yay.txt"
+PACMAN_LIST="${DOTFILES_DIR}/imacarch/2.Package-lists/pkglist_pacman.txt"
+YAY_LIST="${DOTFILES_DIR}/imacarch/2.Package-lists/pkglist_yay.txt"
 
 echo "######################################################################################"
 echo -e "               ${YELLOW}!!  Package Installation / Updates !!${NC}                         "
