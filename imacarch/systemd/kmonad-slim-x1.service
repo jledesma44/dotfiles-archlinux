@@ -1,0 +1,13 @@
+[Unit]
+Description=KMonad for Slim X1 Bluetooth keyboard
+BindsTo=dev-input-slimx1.device
+After=dev-input-slimx1.device
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/kmonad /home/jledesma44/.config/kmonad/config/slim-x1.kbd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=dev-input-slimx1.device

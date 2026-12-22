@@ -1,0 +1,4 @@
+# Slim X1 over USB (shows up as "SONiX Satechi Compact Keyboard", 0c45:7016).
+# Interface 00 carries the main keys. Creates /dev/input/slimx1-usb and starts
+# kmonad-slim-x1-usb.service, which uses the same slim-x1.kbd as Bluetooth.
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_VENDOR_ID}=="0c45", ENV{ID_MODEL_ID}=="7016", ENV{ID_USB_INTERFACE_NUM}=="00", SYMLINK+="input/slimx1-usb", TAG+="systemd", ENV{SYSTEMD_WANTS}+="kmonad-slim-x1-usb.service"

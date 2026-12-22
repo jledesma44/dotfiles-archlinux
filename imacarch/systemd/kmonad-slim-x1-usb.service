@@ -1,0 +1,13 @@
+[Unit]
+Description=KMonad for Slim X1 keyboard over USB
+BindsTo=dev-input-slimx1\x2dusb.device
+After=dev-input-slimx1\x2dusb.device
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/kmonad -i "device-file \"/dev/input/slimx1-usb\"" /home/jledesma44/.config/kmonad/config/slim-x1.kbd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=dev-input-slimx1\x2dusb.device

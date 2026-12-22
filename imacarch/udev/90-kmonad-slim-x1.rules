@@ -1,0 +1,7 @@
+# Slim X1 Bluetooth keyboard -> stable /dev/input/slimx1 symlink for kmonad.
+# When the keyboard connects, systemd starts kmonad-slim-x1.service;
+# the service is bound to the device, so it stops when the keyboard disconnects.
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Slim X1 Keyboard", ATTRS{id/vendor}=="03f6", ATTRS{id/product}=="0001", SYMLINK+="input/slimx1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="kmonad-slim-x1.service"
+
+# Let kmonad create its virtual output keyboard
+KERNEL=="uinput", MODE="0660", GROUP="input", OPTIONS+="static_node=uinput"

@@ -21,6 +21,10 @@
       stdout: true
       stderr: true
       stdin: true
+    - command: imacarch/1.Scripts/imac-audio-fix.zsh
+      stdout: true
+      stderr: true
+      stdin: true
     - command: imacarch/1.Scripts/setup-kmonad.zsh
       stdout: true
       stderr: true
