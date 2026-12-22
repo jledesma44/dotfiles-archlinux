@@ -1,0 +1,60 @@
+#!/bin/bash
+# Raise the iMac fan's minimum speed with CPU temperature. Below START the
+# SMC default applies; from START to FULL the minimum climbs to the fan's
+# maximum. The SMC keeps control of the fan, so stopping this restores the default.
+
+START=${START:-75}
+FULL=${FULL:-90}
+INTERVAL=${INTERVAL:-2}
+STEP_DOWN=${STEP_DOWN:-150}
+
+hwmon() {
+    for h in /sys/class/hwmon/hwmon*; do
+        [ "$(cat "$h/name" 2>/dev/null)" = "$1" ] && { echo "$h"; return 0; }
+    done
+    return 1
+}
+
+for i in $(seq 30); do
+    SMC=$(hwmon applesmc) && CPU=$(hwmon coretemp) && break
+    sleep 1
+done
+[ -n "$SMC" ] && [ -n "$CPU" ] || { echo "applesmc or coretemp not found"; exit 1; }
+
+TEMP=$CPU/temp1_input
+for f in "$CPU"/temp*_label; do
+    [ "$(cat "$f")" = "Package id 0" ] && TEMP=${f%_label}_input && break
+done
+
+FAN_MIN=${FAN_MIN:-1200}
+FAN_MAX=$(cat "$SMC/fan1_max")
+[ "$FAN_MIN" -gt 0 ] && [ "$FAN_MAX" -gt "$FAN_MIN" ] || { echo "unexpected fan limits: $FAN_MIN-$FAN_MAX"; exit 1; }
+
+restore() {
+    echo "$FAN_MIN" > "$SMC/fan1_min"
+    echo "Fan minimum restored to $FAN_MIN RPM"
+    exit 0
+}
+trap restore TERM INT
+
+echo "Fan curve: $START-$FULL C maps to $FAN_MIN-$FAN_MAX RPM (sensor $TEMP)"
+current=$FAN_MIN
+while true; do
+    t=$(( $(cat "$TEMP") / 1000 ))
+    if [ "$t" -le "$START" ]; then
+        want=$FAN_MIN
+    elif [ "$t" -ge "$FULL" ]; then
+        want=$FAN_MAX
+    else
+        want=$(( (FAN_MIN + (FAN_MAX - FAN_MIN) * (t - START) / (FULL - START)) / 50 * 50 ))
+    fi
+    if [ "$want" -lt "$current" ]; then
+        want=$(( current - STEP_DOWN > want ? current - STEP_DOWN : want ))
+    fi
+    if [ "$want" -ne "$current" ]; then
+        echo "$want" > "$SMC/fan1_min" && current=$want
+        echo "${t}C -> fan minimum $current RPM"
+    fi
+    sleep "$INTERVAL" &
+    wait $!
+done

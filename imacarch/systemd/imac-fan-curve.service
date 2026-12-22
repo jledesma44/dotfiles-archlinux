@@ -1,0 +1,14 @@
+[Unit]
+Description=Raise the iMac fan speed with CPU temperature (75-90 C)
+After=systemd-modules-load.service
+
+[Service]
+Type=simple
+Environment=START=75 FULL=90 FAN_MIN=1200
+ExecStart=/usr/local/bin/imac-fan-curve
+ExecStopPost=/bin/sh -c 'for h in /sys/class/hwmon/hwmon*; do [ "$(cat $h/name)" = applesmc ] && echo 1200 > $h/fan1_min; done; true'
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

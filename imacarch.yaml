@@ -25,6 +25,10 @@
       stdout: true
       stderr: true
       stdin: true
+    - command: imacarch/1.Scripts/imac-fan-setup.zsh
+      stdout: true
+      stderr: true
+      stdin: true
     - command: imacarch/1.Scripts/setup-kmonad.zsh
       stdout: true
       stderr: true
