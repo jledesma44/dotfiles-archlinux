@@ -5,5 +5,7 @@
   "status.noItems": "No buttons found in this window",
   "status.failed": "Couldn't read this window",
   "notify.title": "Hints",
-  "notify.failed": "Couldn't click that item"
+  "notify.failed": "Couldn't click that item",
+  "hint.grid": "Type a cell's letters. Tab switches to labels",
+  "hint.sub": "Q–C clicks part of the cell, Space clicks its center. Shift right-clicks"
 }

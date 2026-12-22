@@ -1,6 +1,10 @@
 .pragma library
 
 var ALPHABET = "asdfghjklqwertyuiopzxcvbnm"
+var SUB_KEYS = "qweasdzxc"
+var CELL_WIDTH = 90
+var CELL_HEIGHT = 60
+var MAX_CELLS = 676
 
 function make(count) {
   var out = []
@@ -17,13 +21,19 @@ function make(count) {
   return out
 }
 
+function rect(r) {
+  if (!r || !isFinite(r.x) || !isFinite(r.y) || !isFinite(r.w) || !isFinite(r.h) || r.w < 1 || r.h < 1) return null
+  return { x: r.x, y: r.y, w: r.w, h: r.h }
+}
+
 function parse(line) {
   var data
-  try { data = JSON.parse(line) } catch (e) { return { error: "failed" } }
-  if (!data || typeof data !== "object") return { error: "failed" }
+  try { data = JSON.parse(line) } catch (e) { return { error: "failed", window: null } }
+  if (!data || typeof data !== "object") return { error: "failed", window: null }
+  var win = rect(data.window)
   if (data.error) {
     var known = { "no focused window": "noWindow", "not accessible": "notAccessible", "no accessible window": "notAccessible" }
-    return { error: known[data.error] || "failed" }
+    return { error: known[data.error] || "failed", window: win }
   }
   var raw = Array.isArray(data.items) ? data.items.slice(0, 600) : []
   var items = []
@@ -38,5 +48,40 @@ function parse(line) {
   })
   var labels = make(items.length)
   for (var j = 0; j < items.length; j++) items[j].label = labels[j]
-  return { items: items, error: items.length ? "" : "noItems" }
+  return { items: items, error: items.length ? "" : "noItems", window: win }
+}
+
+function grid(area) {
+  var r = rect(area)
+  if (!r) return []
+  var cols = Math.max(1, Math.round(r.w / CELL_WIDTH))
+  var rows = Math.max(1, Math.round(r.h / CELL_HEIGHT))
+  while (cols * rows > MAX_CELLS) {
+    if (cols >= rows) cols--
+    else rows--
+  }
+  var labels = make(cols * rows)
+  var cells = []
+  for (var row = 0; row < rows; row++) {
+    for (var col = 0; col < cols; col++) {
+      var x0 = Math.round(r.x + r.w * col / cols), x1 = Math.round(r.x + r.w * (col + 1) / cols)
+      var y0 = Math.round(r.y + r.h * row / rows), y1 = Math.round(r.y + r.h * (row + 1) / rows)
+      cells.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, label: labels[row * cols + col] })
+    }
+  }
+  return cells
+}
+
+function subCells(cell) {
+  var out = []
+  for (var i = 0; i < 9; i++) {
+    var col = i % 3, row = Math.floor(i / 3)
+    var x0 = cell.x + cell.w * col / 3, y0 = cell.y + cell.h * row / 3
+    out.push({ x: x0, y: y0, w: cell.w / 3, h: cell.h / 3, label: SUB_KEYS[i] })
+  }
+  return out
+}
+
+function center(r) {
+  return { x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) }
 }

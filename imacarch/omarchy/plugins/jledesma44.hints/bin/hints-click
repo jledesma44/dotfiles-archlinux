@@ -1,0 +1,24 @@
+#!/bin/bash
+[[ $# -eq 3 && $1 =~ ^-?[0-9]{1,6}$ && $2 =~ ^-?[0-9]{1,6}$ && $3 =~ ^(left|right)$ ]] || {
+    echo "usage: hints-click X Y left|right" >&2
+    exit 2
+}
+x=$1 y=$2 button=$3
+
+for _ in $(seq 20); do
+    hyprctl layers -j 2>/dev/null | grep -q '"jledesma44-hints"' || break
+    sleep 0.025
+done
+sleep 0.05
+
+timeout 2 hyprctl dispatch "hl.dsp.cursor.move({ x = $x, y = $y })" >/dev/null
+
+if command -v wlrctl >/dev/null; then
+    timeout 2 wlrctl pointer click "$button"
+elif command -v ydotool >/dev/null; then
+    code=0xC0
+    [[ $button == right ]] && code=0xC1
+    timeout 2 ydotool click "$code"
+else
+    timeout 3 omarchy-notification-send -g "󰍽" "Hints" "Pointer moved. Install wlrctl to click."
+fi
