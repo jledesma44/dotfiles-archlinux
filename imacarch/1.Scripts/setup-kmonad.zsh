@@ -8,13 +8,8 @@
 #     (over USB it shows up as "SONiX Satechi Compact Keyboard", 0c45:7016)
 # Both run the same ~/.config/kmonad/config/slim-x1.kbd.
 #
-# slimx1-connect.service keeps trying to connect the keyboard over Bluetooth
-# from boot until it connects (e.g. once the USB cable is unplugged after
-# login), then exits.
-#
-# Installs kmonad, loads uinput at boot, installs the udev rules, services and
-# the connect script, and enables everything. Each kmonad service starts and
-# stops with its keyboard.
+# Installs kmonad, loads uinput at boot, installs the udev rules and services,
+# and enables them. Each service starts and stops with its keyboard.
 # Safe to re-run: anything already in place is skipped.
 
 set -euo pipefail
@@ -35,9 +30,6 @@ KEYBOARDS=(
     "Slim X1 (Bluetooth)|90-kmonad-slim-x1.rules|kmonad-slim-x1.service|/dev/input/slimx1|connects over Bluetooth"
     "Slim X1 (USB)|91-kmonad-slim-x1-usb.rules|kmonad-slim-x1-usb.service|/dev/input/slimx1-usb|is plugged in over USB"
 )
-
-CONNECT_SCRIPT="slimx1-connect.sh"
-CONNECT_SERVICE="slimx1-connect.service"
 
 echo "######################################################################################"
 echo -e "               ${YELLOW}!!  KMonad (Slim X1 keyboard) Setup !!${NC}                          "
@@ -125,13 +117,6 @@ for kb in "${KEYBOARDS[@]}"; do
         echo -e "${YELLOW}${label} not connected. ${service} will start when it ${connects}.${NC}"
     fi
 done
-
-echo -e "\n${BLUE}==> Bluetooth auto-connect...${NC}"
-install_file "${PROFILE_DIR}/bin/${CONNECT_SCRIPT}" "/usr/local/bin/${CONNECT_SCRIPT}" 755 || true
-install_file "${PROFILE_DIR}/systemd/${CONNECT_SERVICE}" "/etc/systemd/system/${CONNECT_SERVICE}" || true
-sudo systemctl daemon-reload
-sudo systemctl enable "$CONNECT_SERVICE"
-echo -e "${GREEN}${CONNECT_SERVICE} enabled (runs at boot until the keyboard connects)${NC}"
 
 if $failed; then
     exit 1
