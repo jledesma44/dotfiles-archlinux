@@ -285,11 +285,14 @@ Item {
 
           visible: live && localX + modelData.w > 0 && localY + modelData.h > 0
             && localX < panel.width && localY < panel.height
-          x: Math.max(0, Math.min(panel.width - width, localX + Math.min(Style.space(2), modelData.w / 4)))
-          y: Math.max(0, Math.min(panel.height - height, localY + (modelData.h - height) / 2))
-          width: labelText.implicitWidth + Style.space(10)
-          height: labelText.implicitHeight + Style.space(4)
-          radius: Style.space(4)
+          readonly property real below: localY + modelData.h - height / 2
+          readonly property real above: localY - height / 2
+
+          x: Math.max(0, Math.min(panel.width - width, localX + (modelData.w - width) / 2))
+          y: Math.max(0, below + height <= panel.height ? below : above)
+          width: labelText.implicitWidth + Style.space(6)
+          height: labelText.implicitHeight + Style.space(2)
+          radius: Style.space(3)
           color: Commons.Color.accent
           border.width: 1
           border.color: Commons.Color.menu.background
@@ -303,7 +306,7 @@ Item {
               text: root.typed.toUpperCase()
               color: Commons.Color.menu.background
               font.family: Style.font.menuFamily
-              font.pixelSize: Style.font.subtitle
+              font.pixelSize: Style.font.body
               font.bold: true
               opacity: 0.5
               visible: root.typed.length > 0
@@ -314,7 +317,7 @@ Item {
               text: tag.modelData.label.slice(root.typed.length).toUpperCase()
               color: Commons.Color.menu.background
               font.family: Style.font.menuFamily
-              font.pixelSize: Style.font.subtitle
+              font.pixelSize: Style.font.body
               font.bold: true
             }
           }
