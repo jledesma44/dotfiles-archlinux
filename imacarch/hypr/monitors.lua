@@ -42,4 +42,5 @@ hl.monitor({ output = "DP-1", disabled = true })
 
 -- >>> display-config (managed) >>>
 hl.monitor({ output = "eDP-1", mode = "3840x2160@60", position = "auto", scale = 1.6, transform = 0 })
+hl.monitor({ output = "DP-3", mode = "4096x2304@60", position = "auto", scale = 2, transform = 0 })
 -- <<< display-config (managed) <<<
