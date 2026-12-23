@@ -34,6 +34,9 @@ Item {
   property int areaIndex: -1
   property int scrollStep: 30
   property bool rescanning: false
+  property string query: ""
+  property var matches: []
+  property int matchIndex: 0
   property string scrollAddress: ""
 
   readonly property string helperPath: Qt.resolvedUrl("bin/scan").toString().replace(/^file:\/\//, "")
@@ -73,7 +76,10 @@ Item {
     root.status = ""
     root.loaded = false
     root.showLoading = false
-    root.mode = payload.mode === "scroll" ? "scroll" : "labels"
+    root.mode = payload.mode === "scroll" || payload.mode === "search" ? payload.mode : "labels"
+    root.query = ""
+    root.matches = []
+    root.matchIndex = 0
     root.areas = []
     root.areaIndex = -1
     root.rescanning = false
@@ -160,6 +166,13 @@ Item {
     var result = Labels.parse(line)
     root.items = result.items || []
     root.win = result.window
+    if (root.mode === "search") {
+      if (result.error) {
+        root.status = result.error === "noWindow" ? "noWindow" : "nothingToSearch"
+        statusClose.restart()
+      }
+      return
+    }
     if (!result.error) return
     if (result.error === "noWindow" || root.win) {
       root.enterGrid()
@@ -224,6 +237,34 @@ Item {
       root.send("focus " + hit.index, true)
     } else {
       root.activate(hit)
+    }
+  }
+
+  function setQuery(q) {
+    root.query = q.slice(0, 60)
+    root.matches = Labels.search(root.items, root.query)
+    root.matchIndex = 0
+  }
+
+  function searchKey(event, button) {
+    if (event.key === Qt.Key_Escape) {
+      root.dismiss()
+    } else if (event.key === Qt.Key_Backspace) {
+      if (root.query.length > 0) root.setQuery(root.query.slice(0, -1))
+      else if (root.items.length > 0) root.mode = "labels"
+      else root.dismiss()
+    } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Down) {
+      if (root.matches.length) root.matchIndex = (root.matchIndex + 1) % root.matches.length
+    } else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Up) {
+      if (root.matches.length) root.matchIndex = (root.matchIndex + root.matches.length - 1) % root.matches.length
+    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+      var hit = root.matches[root.matchIndex]
+      if (!hit) return
+      if (button === "left") root.activate(hit)
+      else root.clickAt(hit, button)
+    } else if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+               && event.text && event.text.length === 1 && event.text >= " ") {
+      root.setQuery(root.query + event.text)
     }
   }
 
@@ -406,6 +447,19 @@ Item {
           event.accepted = true
           return
         }
+        if (root.mode === "search") {
+          root.searchKey(event, button)
+          event.accepted = true
+          return
+        }
+        if (event.key === Qt.Key_Slash && root.mode === "labels" && root.loaded && root.items.length > 0) {
+          root.selected = null
+          root.typed = ""
+          root.mode = "search"
+          root.setQuery("")
+          event.accepted = true
+          return
+        }
         if (event.key === Qt.Key_Escape) {
           root.dismiss()
         } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
@@ -542,6 +596,24 @@ Item {
         }
       }
 
+      Repeater {
+        model: root.mode === "search" ? root.matches : []
+
+        delegate: Rectangle {
+          required property var modelData
+          required property int index
+          readonly property bool chosen: index === root.matchIndex
+          x: modelData.x - root.originX - Style.space(2)
+          y: modelData.y - root.originY - Style.space(2)
+          width: modelData.w + Style.space(4)
+          height: modelData.h + Style.space(4)
+          radius: Style.space(4)
+          color: chosen ? Qt.alpha(Commons.Color.accent, 0.18) : "transparent"
+          border.width: chosen ? 3 : 1
+          border.color: Qt.alpha(Commons.Color.accent, chosen ? 1 : 0.6)
+        }
+      }
+
       Rectangle {
         visible: root.mode === "labels" && root.selected !== null
         x: root.selected ? root.selected.x - root.originX - Style.space(2) : 0
@@ -661,6 +733,11 @@ Item {
           anchors.centerIn: parent
           textFormat: Text.PlainText
           text: root.status ? strings.t("status." + root.status)
+            : root.mode === "search" ? (!root.loaded ? strings.t("status.loading")
+              : root.query === "" ? strings.t("search.prompt")
+              : root.matches.length === 0 ? strings.t("search.none").arg(root.query)
+              : root.matches.length === 1 ? strings.t("search.one").arg(root.query)
+              : strings.t("search.many").arg(root.query).arg(root.matchIndex + 1).arg(root.matches.length))
             : root.mode === "scroll" ? (root.loaded ? strings.t(root.areas.length > 1 ? "hint.scrollMany" : "hint.scroll") : strings.t("status.loadingAreas"))
             : root.selected || root.selectedSub ? strings.t("hint.selected")
             : root.mode === "grid" ? strings.t("hint.grid")

@@ -39,5 +39,13 @@
   "scrolling.speedHint": "How far each j or k moves. Press Enter to change",
   "scrolling.speed.slow": "Slow",
   "scrolling.speed.normal": "Normal",
-  "scrolling.speed.fast": "Fast"
+  "scrolling.speed.fast": "Fast",
+  "status.nothingToSearch": "This app doesn't share its buttons, so there's nothing to search",
+  "search.prompt": "Search: type part of a button or link's name",
+  "search.none": "Search: %1 (no matches)",
+  "tab.search": "Search",
+  "search.keybind": "Search keybind",
+  "search.keybindHint": "Type part of a button or link's name to find it. In label mode, / also starts a search",
+  "search.one": "Search: %1 (1 match). Enter clicks, Ctrl+Enter opens in a new tab",
+  "search.many": "Search: %1 (%2 of %3). Tab picks the next, Enter clicks, Ctrl+Enter opens in a new tab"
 }

@@ -40,7 +40,7 @@ function parse(line) {
   for (var i = 0; i < raw.length; i++) {
     var it = raw[i]
     if (!it || !isFinite(it.x) || !isFinite(it.y) || !isFinite(it.w) || !isFinite(it.h)) continue
-    items.push({ index: i, x: it.x, y: it.y, w: it.w, h: it.h })
+    items.push({ index: i, x: it.x, y: it.y, w: it.w, h: it.h, name: typeof it.name === "string" ? it.name.slice(0, 80) : "" })
   }
   items.sort(function(a, b) {
     var rowA = Math.round((a.y + a.h / 2) / 12), rowB = Math.round((b.y + b.h / 2) / 12)
@@ -121,4 +121,31 @@ function parseAreas(line) {
   }
   var address = data.window && /^0x[0-9a-f]+$/.test(String(data.window.address)) ? String(data.window.address) : ""
   return { areas: areas, selected: best, error: "", address: address }
+}
+
+function search(items, query) {
+  var q = String(query || "").toLowerCase().trim()
+  if (!q) return []
+  var words = q.split(/\s+/)
+  var found = []
+  for (var i = 0; i < items.length; i++) {
+    var name = String(items[i].name || "").toLowerCase()
+    if (!name) continue
+    var ok = true
+    for (var w = 0; w < words.length; w++) {
+      if (name.indexOf(words[w]) < 0) { ok = false; break }
+    }
+    if (!ok) continue
+    var at = name.indexOf(q)
+    var score = name === q ? 0 : at === 0 ? 1 : at > 0 && /[^a-z0-9]/.test(name.charAt(at - 1)) ? 2 : at > 0 ? 3 : 4
+    found.push({ item: items[i], score: score })
+  }
+  found.sort(function(a, b) {
+    if (a.score !== b.score) return a.score - b.score
+    if (Math.abs(a.item.y - b.item.y) > 4) return a.item.y - b.item.y
+    return a.item.x - b.item.x
+  })
+  var out = []
+  for (var k = 0; k < found.length && k < 200; k++) out.push(found[k].item)
+  return out
 }

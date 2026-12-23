@@ -21,6 +21,7 @@ Panel {
   property bool clickAuto: true
   property string scrollKeybind: "SUPER + APOSTROPHE"
   property string scrollSpeed: "normal"
+  property string searchKeybind: "SUPER + PERIOD"
   property bool recording: false
   property string recordingField: ""
   property string keybindError: ""
@@ -30,7 +31,7 @@ Panel {
   property var queue: []
 
   readonly property string settingsPath: Qt.resolvedUrl("bin/settings").toString().replace(/^file:\/\//, "")
-  readonly property var tabs: ["general", "clicking", "scrolling"]
+  readonly property var tabs: ["general", "clicking", "scrolling", "search"]
   readonly property int rowCount: tab === "general" ? 3 : tab === "scrolling" ? 2 : 1
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
@@ -76,7 +77,8 @@ Panel {
     if (data.click_mode === "auto" || data.click_mode === "focus") root.clickAuto = data.click_mode === "auto"
     if (typeof data.scroll_keybind === "string" && data.scroll_keybind.length <= 64) root.scrollKeybind = data.scroll_keybind
     if (["slow", "normal", "fast"].indexOf(data.scroll_speed) >= 0) root.scrollSpeed = data.scroll_speed
-    root.errorField = data.field === "scroll_keybind" ? "scroll_keybind" : "keybind"
+    if (typeof data.search_keybind === "string" && data.search_keybind.length <= 64) root.searchKeybind = data.search_keybind
+    root.errorField = data.field === "scroll_keybind" || data.field === "search_keybind" ? data.field : "keybind"
     if (data.error === "taken") {
       root.keybindError = "taken"
       root.takenBy = typeof data.taken_by === "string" ? data.taken_by.slice(0, 80) : ""
@@ -89,6 +91,10 @@ Panel {
     root.cursorRow = row
     if (root.tab === "clicking") {
       if (row === 0) root.runSettings(["set", "click_mode", root.clickAuto ? "focus" : "auto"])
+      return
+    }
+    if (root.tab === "search") {
+      if (row === 0) root.startRecording("search_keybind")
       return
     }
     if (root.tab === "scrolling") {
@@ -257,7 +263,8 @@ Panel {
           options: [
             { value: "general", label: strings.t("tab.general") },
             { value: "clicking", label: strings.t("tab.clicking") },
-            { value: "scrolling", label: strings.t("tab.scrolling") }
+            { value: "scrolling", label: strings.t("tab.scrolling") },
+            { value: "search", label: strings.t("tab.search") }
           ]
           value: root.tab
           focusable: false
@@ -279,6 +286,22 @@ Panel {
             checked: root.clickAuto
             hasCursor: root.cursorActive && root.tab === "clicking" && root.cursorRow === 0
             onClicked: root.activate(0)
+          }
+        }
+
+        Column {
+          visible: root.tab === "search"
+          width: parent.width
+          spacing: Style.space(8)
+
+          KeyRow {
+            width: parent.width
+            tabName: "search"
+            rowIndex: 0
+            field: "search_keybind"
+            title: strings.t("search.keybind")
+            hint: strings.t("search.keybindHint")
+            cap: KeyNames.pretty(root.searchKeybind)
           }
         }
 

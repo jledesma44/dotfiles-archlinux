@@ -4,5 +4,6 @@
   "keybind": "SUPER + SEMICOLON",
   "click_mode": "focus",
   "scroll_keybind": "SUPER + APOSTROPHE",
-  "scroll_speed": "slow"
+  "scroll_speed": "slow",
+  "search_keybind": "SUPER + PERIOD"
 }

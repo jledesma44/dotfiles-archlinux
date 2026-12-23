@@ -218,10 +218,30 @@ def scan(frame, window, chromium=False, scale=1.0):
     for key in order[:MAX_ITEMS]:
         node, role = found[key]
         x0, y0, x1, y1 = key
-        items.append({"x": wx + x0, "y": wy + y0, "w": x1 - x0, "h": y1 - y0, "role": role})
+        items.append({"x": wx + x0, "y": wy + y0, "w": x1 - x0, "h": y1 - y0, "role": role,
+                      "name": name_of(node)})
         refs.append((node, role))
     return items, refs, {"nodes": nodes, "seconds": round(time.monotonic() - start, 3),
                          "truncated": bool(stack)}
+
+
+def name_of(node):
+    for get in (node.get_name, node.get_description):
+        try:
+            text = " ".join((get() or "").split())
+        except Exception:
+            text = ""
+        if text:
+            return text[:80]
+    try:
+        iface = node.get_text_iface()
+        if iface is not None:
+            text = " ".join((Atspi.Text.get_text(iface, 0, 80) or "").replace("\ufffc", " ").split())
+            if text:
+                return text[:80]
+    except Exception:
+        pass
+    return ""
 
 
 SCROLL_ROLES = {"scroll pane", "viewport"}

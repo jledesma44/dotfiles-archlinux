@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Usage: settings get | set launch_at_login|accessibility true|false |
 set click_mode auto|focus | set scroll_speed slow|normal|fast |
-set keybind|scroll_keybind "SUPER + SEMICOLON" |
+set keybind|scroll_keybind|search_keybind "SUPER + SEMICOLON" |
 suspend | resume"""
 
 import json
@@ -14,7 +14,8 @@ HOME = os.path.expanduser("~")
 JSON_PATH = os.path.join(HOME, ".config", "omarchy", "mighty-mouse.json")
 
 DEFAULTS = {"launch_at_login": True, "accessibility": True, "keybind": "SUPER + SEMICOLON", "click_mode": "auto",
-            "scroll_keybind": "SUPER + APOSTROPHE", "scroll_speed": "normal"}
+            "scroll_keybind": "SUPER + APOSTROPHE", "scroll_speed": "normal",
+            "search_keybind": "SUPER + PERIOD"}
 
 MODS = {"SUPER": 64, "SHIFT": 1, "CTRL": 4, "ALT": 8}
 MOD_ORDER = ["SUPER", "CTRL", "ALT", "SHIFT"]
@@ -23,7 +24,8 @@ NAMED_KEYS = {
     "BRACKETRIGHT", "MINUS", "EQUAL", "GRAVE", "BACKSLASH", "SPACE",
 }
 KEY_RE = re.compile(r"^(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$")
-OWN_DESCRIPTIONS = {"Mighty Mouse", "Mighty Mouse on the app itself", "Mighty Mouse scroll"}
+OWN_DESCRIPTIONS = {"Mighty Mouse", "Mighty Mouse on the app itself", "Mighty Mouse scroll", "Mighty Mouse search"}
+KEYBIND_NAMES = {"keybind": "Mighty Mouse", "scroll_keybind": "Mighty Mouse scroll", "search_keybind": "Mighty Mouse search"}
 
 
 def out(obj, code=0):
@@ -71,7 +73,7 @@ def load():
             settings["click_mode"] = data["click_mode"]
         if data.get("scroll_speed") in ("slow", "normal", "fast"):
             settings["scroll_speed"] = data["scroll_speed"]
-        for name in ("keybind", "scroll_keybind"):
+        for name in KEYBIND_NAMES:
             keybind = parse_keybind(data.get(name))
             if keybind:
                 settings[name] = keybind
@@ -177,20 +179,20 @@ def main(argv):
         settings["scroll_speed"] = value
         save(settings)
         out(state(settings))
-    if name in ("keybind", "scroll_keybind"):
+    if name in KEYBIND_NAMES:
         keybind = parse_keybind(value)
         if not keybind:
             save(settings)
             out(dict(state(settings), error="invalid", field=name), 1)
         taken = None
-        if name == "keybind":
-            other = settings["scroll_keybind"]
-            if keybind == other or shift_variant(keybind) == other:
-                taken = "Mighty Mouse scroll"
-        else:
-            other = settings["keybind"]
-            if keybind == other or keybind == shift_variant(other):
-                taken = "Mighty Mouse"
+        for other_name, label in KEYBIND_NAMES.items():
+            if other_name == name:
+                continue
+            other = settings[other_name]
+            if keybind == other or (name == "keybind" and shift_variant(keybind) == other) \
+                    or (other_name == "keybind" and keybind == shift_variant(other)):
+                taken = label
+                break
         taken = taken or conflict(keybind)
         if taken:
             save(settings)
