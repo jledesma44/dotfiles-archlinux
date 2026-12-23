@@ -17,6 +17,7 @@
     ~/.config/kitty-local: imacarch/kitty
     ~/.config/obsidian/user-flags.conf: imacarch/app-flags/obsidian/user-flags.conf
     ~/.config/chromium-flags.conf: imacarch/app-flags/chromium-flags.conf
+    ~/.config/chrome-flags.conf: imacarch/app-flags/chrome-flags.conf
     ~/.config/spotify-flags.conf: imacarch/app-flags/spotify-flags.conf
 
 - shell:
