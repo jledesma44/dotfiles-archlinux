@@ -35,7 +35,7 @@ Item {
   property int scrollStep: 30
   property bool rescanning: false
   property string query: ""
-  property var matches: []
+  property var searchHits: []
   property int matchIndex: 0
   property string scrollAddress: ""
 
@@ -78,7 +78,7 @@ Item {
     root.showLoading = false
     root.mode = payload.mode === "scroll" || payload.mode === "search" ? payload.mode : "labels"
     root.query = ""
-    root.matches = []
+    root.searchHits = []
     root.matchIndex = 0
     root.areas = []
     root.areaIndex = -1
@@ -242,7 +242,7 @@ Item {
 
   function setQuery(q) {
     root.query = q.slice(0, 60)
-    root.matches = Labels.search(root.items, root.query)
+    root.searchHits = Labels.search(root.items, root.query)
     root.matchIndex = 0
   }
 
@@ -254,11 +254,11 @@ Item {
       else if (root.items.length > 0) root.mode = "labels"
       else root.dismiss()
     } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Down) {
-      if (root.matches.length) root.matchIndex = (root.matchIndex + 1) % root.matches.length
+      if (root.searchHits.length) root.matchIndex = (root.matchIndex + 1) % root.searchHits.length
     } else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Up) {
-      if (root.matches.length) root.matchIndex = (root.matchIndex + root.matches.length - 1) % root.matches.length
+      if (root.searchHits.length) root.matchIndex = (root.matchIndex + root.searchHits.length - 1) % root.searchHits.length
     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-      var hit = root.matches[root.matchIndex]
+      var hit = root.searchHits[root.matchIndex]
       if (!hit) return
       if (button === "left") root.activate(hit)
       else root.clickAt(hit, button)
@@ -597,7 +597,7 @@ Item {
       }
 
       Repeater {
-        model: root.mode === "search" ? root.matches : []
+        model: root.mode === "search" ? root.searchHits : []
 
         delegate: Rectangle {
           required property var modelData
@@ -735,9 +735,9 @@ Item {
           text: root.status ? strings.t("status." + root.status)
             : root.mode === "search" ? (!root.loaded ? strings.t("status.loading")
               : root.query === "" ? strings.t("search.prompt")
-              : root.matches.length === 0 ? strings.t("search.none").arg(root.query)
-              : root.matches.length === 1 ? strings.t("search.one").arg(root.query)
-              : strings.t("search.many").arg(root.query).arg(root.matchIndex + 1).arg(root.matches.length))
+              : root.searchHits.length === 0 ? strings.t("search.none").arg(root.query)
+              : root.searchHits.length === 1 ? strings.t("search.one").arg(root.query)
+              : strings.t("search.many").arg(root.query).arg(root.matchIndex + 1).arg(root.searchHits.length))
             : root.mode === "scroll" ? (root.loaded ? strings.t(root.areas.length > 1 ? "hint.scrollMany" : "hint.scroll") : strings.t("status.loadingAreas"))
             : root.selected || root.selectedSub ? strings.t("hint.selected")
             : root.mode === "grid" ? strings.t("hint.grid")
