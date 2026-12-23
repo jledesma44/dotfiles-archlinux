@@ -192,7 +192,7 @@ Item {
     return label.indexOf(root.typed) === 0
   }
 
-  function type(ch) {
+  function type(ch, button) {
     if (!root.loaded) return
     var list = root.mode === "grid" ? root.cells : root.items
     if (list.length === 0) return
@@ -217,6 +217,8 @@ Item {
       root.subs = Labels.subCells(hit)
       root.typed = ""
       root.mode = "sub"
+    } else if (button === "middle") {
+      root.clickAt(hit, "middle")
     } else if (root.clickMode === "focus") {
       root.selected = hit
       root.send("focus " + hit.index, true)
@@ -251,7 +253,10 @@ Item {
   }
 
   function confirm(button) {
-    if (root.mode === "labels" && root.selected) root.activate(root.selected)
+    if (root.mode === "labels" && root.selected) {
+      if (button === "middle") root.clickAt(root.selected, "middle")
+      else root.activate(root.selected)
+    }
     else if (root.mode === "sub") root.clickAt(root.selectedSub || root.cell, button)
   }
 
@@ -394,6 +399,8 @@ Item {
       Keys.priority: Keys.BeforeItem
       Keys.onPressed: function(event) {
         var shift = (event.modifiers & Qt.ShiftModifier) !== 0
+        var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+        var button = ctrl ? "middle" : shift ? "right" : "left"
         if (root.mode === "scroll") {
           root.scrollKey(event)
           event.accepted = true
@@ -422,12 +429,16 @@ Item {
             root.dismiss()
           }
         } else if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-          root.confirm(shift ? "right" : "left")
+          root.confirm(button)
+        } else if (ctrl && event.key >= Qt.Key_A && event.key <= Qt.Key_Z) {
+          var key = String.fromCharCode(event.key).toLowerCase()
+          if (root.mode === "sub") root.subKey(key, button)
+          else root.type(key, button)
         } else if (event.text && event.text.length === 1) {
           var ch = event.text.toLowerCase()
           if (ch >= "a" && ch <= "z") {
-            if (root.mode === "sub") root.subKey(ch, shift ? "right" : "left")
-            else root.type(ch)
+            if (root.mode === "sub") root.subKey(ch, button)
+            else root.type(ch, button)
           }
         }
         event.accepted = true
