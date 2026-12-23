@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find the clickable elements of the focused window through AT-SPI and press one.
 
-  hints-helper [--address 0x...]
+  scan [--address 0x...]
 
 Prints one JSON line: {"window": {...}, "items": [{"x", "y", "w", "h", "role"}]},
 with positions in global logical pixels, or {"error": "..."}. Then reads one

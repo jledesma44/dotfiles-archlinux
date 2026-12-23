@@ -62,6 +62,9 @@
           "id": "omarchy.tray"
         },
         {
+          "id": "jledesma44.mighty-mouse"
+        },
+        {
           "id": "omarchy.keyboard-layout"
         },
         {
@@ -105,7 +108,7 @@
   },
   "plugins": [
     {
-      "id": "jledesma44.hints"
+      "id": "jledesma44.mighty-mouse"
     }
   ],
   "version": 1

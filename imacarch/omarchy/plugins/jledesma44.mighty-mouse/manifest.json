@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "jledesma44.mighty-mouse",
+  "name": "Mighty Mouse",
+  "version": "0.2.0",
+  "author": "jledesma44",
+  "description": "Click anything from the keyboard: labels on the focused window's buttons, with a grid for the rest",
+  "kinds": ["bar-widget", "overlay"],
+  "entryPoints": { "barWidget": "BarWidget.qml", "overlay": "Overlay.qml" },
+  "keepLoaded": true,
+  "barWidget": {
+    "displayName": "Mighty Mouse",
+    "description": "Mighty Mouse settings",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

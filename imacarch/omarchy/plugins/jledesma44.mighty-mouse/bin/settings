@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Usage: settings get | set launch_at_login|accessibility true|false |
+set keybind "SUPER + SEMICOLON" | suspend | resume"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+JSON_PATH = os.path.join(HOME, ".config", "omarchy", "mighty-mouse.json")
+LUA_PATH = os.path.join(HOME, ".config", "hypr", "mighty-mouse.lua")
+
+DEFAULTS = {"launch_at_login": True, "accessibility": True, "keybind": "SUPER + SEMICOLON"}
+
+MODS = {"SUPER": 64, "SHIFT": 1, "CTRL": 4, "ALT": 8}
+MOD_ORDER = ["SUPER", "CTRL", "ALT", "SHIFT"]
+NAMED_KEYS = {
+    "SEMICOLON", "COMMA", "PERIOD", "SLASH", "APOSTROPHE", "BRACKETLEFT",
+    "BRACKETRIGHT", "MINUS", "EQUAL", "GRAVE", "BACKSLASH", "SPACE",
+}
+KEY_RE = re.compile(r"^(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$")
+OWN_DESCRIPTIONS = {"Mighty Mouse", "Mighty Mouse on the app itself"}
+
+
+def out(obj, code=0):
+    print(json.dumps(obj))
+    sys.exit(code)
+
+
+def run(cmd, timeout=5):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def parse_keybind(text):
+    if not isinstance(text, str) or len(text) > 64:
+        return None
+    parts = [p.strip().upper() for p in text.split("+")]
+    if len(parts) < 2 or any(not p for p in parts):
+        return None
+    key, mods = parts[-1], parts[:-1]
+    if len(set(mods)) != len(mods) or any(m not in MODS for m in mods):
+        return None
+    if not ({"SUPER", "CTRL", "ALT"} & set(mods)):
+        return None
+    if key not in NAMED_KEYS and not KEY_RE.match(key):
+        return None
+    mods = [m for m in MOD_ORDER if m in mods]
+    return " + ".join(mods + [key])
+
+
+def load():
+    settings = dict(DEFAULTS)
+    try:
+        with open(JSON_PATH) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    if isinstance(data, dict):
+        for name in ("launch_at_login", "accessibility"):
+            if isinstance(data.get(name), bool):
+                settings[name] = data[name]
+        keybind = parse_keybind(data.get("keybind"))
+        if keybind:
+            settings["keybind"] = keybind
+    return settings
+
+
+def write_atomic(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def save(settings, suspended=False):
+    write_atomic(JSON_PATH, json.dumps(settings, indent=2) + "\n")
+    lua = "return {\n"
+    lua += f"  launch_at_login = {'true' if settings['launch_at_login'] else 'false'},\n"
+    lua += f"  accessibility = {'true' if settings['accessibility'] else 'false'},\n"
+    lua += f"  keybind = \"{settings['keybind']}\",\n"
+    lua += f"  suspended = {'true' if suspended else 'false'},\n"
+    lua += "}\n"
+    write_atomic(LUA_PATH, lua)
+    run(["hyprctl", "reload"])
+
+
+def bus_enabled():
+    r = run(["busctl", "--user", "get-property", "org.a11y.Bus", "/org/a11y/bus",
+             "org.a11y.Status", "IsEnabled"])
+    return bool(r and r.returncode == 0 and r.stdout.strip() == "b true")
+
+
+def set_accessibility(on):
+    value = "true" if on else "false"
+    run(["gsettings", "set", "org.gnome.desktop.interface", "toolkit-accessibility", value])
+    run(["busctl", "--user", "set-property", "org.a11y.Bus", "/org/a11y/bus",
+         "org.a11y.Status", "IsEnabled", "b", value])
+
+
+def conflict(keybind):
+    parts = keybind.split(" + ")
+    key, mask = parts[-1].lower(), sum(MODS[m] for m in parts[:-1])
+    r = run(["hyprctl", "binds", "-j"])
+    if not r or r.returncode != 0:
+        return None
+    try:
+        binds = json.loads(r.stdout)
+    except ValueError:
+        return None
+    for b in binds if isinstance(binds, list) else []:
+        if not isinstance(b, dict) or str(b.get("key", "")).lower() != key or b.get("modmask") != mask:
+            continue
+        description = str(b.get("description") or b.get("dispatcher") or "another shortcut")
+        if description not in OWN_DESCRIPTIONS:
+            return description[:80]
+    return None
+
+
+def state(settings):
+    return dict(settings, accessibility_live=bus_enabled())
+
+
+def main(argv):
+    if not argv:
+        out({"error": "usage"}, 2)
+    cmd = argv[0]
+    settings = load()
+    if cmd == "get":
+        out(state(settings))
+    if cmd == "suspend":
+        save(settings, suspended=True)
+        out(state(settings))
+    if cmd == "resume":
+        save(settings)
+        out(state(settings))
+    if cmd != "set" or len(argv) != 3:
+        out({"error": "usage"}, 2)
+    name, value = argv[1], argv[2]
+    if name in ("launch_at_login", "accessibility"):
+        if value not in ("true", "false"):
+            out({"error": "usage"}, 2)
+        settings[name] = value == "true"
+        if name == "accessibility":
+            set_accessibility(settings[name])
+        save(settings)
+        out(state(settings))
+    if name == "keybind":
+        keybind = parse_keybind(value)
+        if not keybind:
+            save(settings)
+            out(dict(state(settings), error="invalid"), 1)
+        taken = conflict(keybind)
+        if taken:
+            save(settings)
+            out(dict(state(settings), error="taken", taken_by=taken), 1)
+        settings["keybind"] = keybind
+        save(settings)
+        out(state(settings))
+    out({"error": "usage"}, 2)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

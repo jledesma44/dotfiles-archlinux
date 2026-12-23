@@ -26,9 +26,10 @@
 -- o.bind("SUPER + H", nil, "voxtype record toggle")
 -- o.bind("SUPER + PERIOD", nil, { panel = "omarchy.emojis" })
 
--- Keyboard hints: label the clickable items of the focused window, type a label to click it.
--- In Firefox, hand the key to Surfingkeys' link hints instead.
-local function hints()
+-- Mighty Mouse: label the clickable items of the focused window, type a label to click it.
+-- In Firefox, hand the key to Surfingkeys' link hints instead. Settings come from
+-- hypr/mighty-mouse.lua, which the Mighty Mouse settings panel writes.
+local function mighty_mouse()
   local window = hl.get_active_window()
   local class = ((window and window.class) or ""):lower()
   if class:find("^firefox") then
@@ -37,9 +38,19 @@ local function hints()
       hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "F", state = "up" }))
     end, { timeout = 50, type = "oneshot" })
   else
-    hl.exec_cmd("omarchy-shell shell toggle jledesma44.hints")
+    hl.exec_cmd("omarchy-shell shell toggle jledesma44.mighty-mouse")
   end
 end
 
-o.bind("SUPER + SEMICOLON", "Hints", hints)
-o.bind("SUPER + SHIFT + SEMICOLON", "Hints on the app itself", { panel = "jledesma44.hints" })
+local ok, mm = pcall(dofile, os.getenv("HOME") .. "/.config/hypr/mighty-mouse.lua")
+if not ok or type(mm) ~= "table" then mm = {} end
+local mm_key = "SUPER + SEMICOLON"
+if type(mm.keybind) == "string" and mm.keybind:match("^[%u%d][%u%d +]*[%u%d]$") then mm_key = mm.keybind end
+
+if mm.launch_at_login ~= false and mm.suspended ~= true then
+  o.bind(mm_key, "Mighty Mouse", mighty_mouse)
+  if not mm_key:find("SHIFT") then
+    local shifted = mm_key:gsub(" %+ ([%u%d]+)$", " + SHIFT + %1")
+    o.bind(shifted, "Mighty Mouse on the app itself", { panel = "jledesma44.mighty-mouse" })
+  end
+end

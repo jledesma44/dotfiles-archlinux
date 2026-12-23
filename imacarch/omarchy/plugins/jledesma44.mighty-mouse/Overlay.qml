@@ -28,8 +28,8 @@ Item {
   property var cell: null
   property var subs: []
 
-  readonly property string helperPath: Qt.resolvedUrl("bin/hints-helper").toString().replace(/^file:\/\//, "")
-  readonly property string clickPath: Qt.resolvedUrl("bin/hints-click").toString().replace(/^file:\/\//, "")
+  readonly property string helperPath: Qt.resolvedUrl("bin/scan").toString().replace(/^file:\/\//, "")
+  readonly property string clickPath: Qt.resolvedUrl("bin/click").toString().replace(/^file:\/\//, "")
   readonly property int originX: panel.screen ? panel.screen.x : 0
   readonly property int originY: panel.screen ? panel.screen.y : 0
   readonly property var screenRect: panel.screen
@@ -77,7 +77,7 @@ Item {
   function dismiss() {
     root.close()
     if (root.shell && typeof root.shell.hide === "function")
-      root.shell.hide((root.manifest && root.manifest.id) || "jledesma44.hints")
+      root.shell.hide((root.manifest && root.manifest.id) || "jledesma44.mighty-mouse")
   }
 
   function send(line) {
@@ -170,7 +170,7 @@ Item {
   function release() {
     pressTimeout.stop()
     if (root.shell && typeof root.shell.hide === "function")
-      root.shell.hide((root.manifest && root.manifest.id) || "jledesma44.hints")
+      root.shell.hide((root.manifest && root.manifest.id) || "jledesma44.mighty-mouse")
   }
 
   Timer {
@@ -226,7 +226,7 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened
-    WlrLayershell.namespace: "jledesma44-hints"
+    WlrLayershell.namespace: "jledesma44-mighty-mouse"
 
     MouseArea {
       anchors.fill: parent
