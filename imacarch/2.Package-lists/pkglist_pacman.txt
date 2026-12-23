@@ -3,8 +3,6 @@ aether
 alsa-utils
 amd-ucode
 amdsmi
-apple-bcm-firmware-fetcher
-apple-t2-audio-config
 arch-install-scripts
 asdcontrol
 avahi
@@ -107,8 +105,6 @@ limine
 linux-firmware
 linux-omarchy
 linux-omarchy-headers
-linux-t2
-linux-t2-headers
 localsend
 lsp-plugins-lv2
 lua51
@@ -193,7 +189,6 @@ superwhisper-bin
 swtpm
 syncthing
 system-config-printer
-t2fanrd
 tailscale
 tesseract
 tesseract-data-eng
