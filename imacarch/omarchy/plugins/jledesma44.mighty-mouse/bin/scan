@@ -36,7 +36,7 @@ CONTAINERS = {
     "frame", "window", "panel", "filler", "section", "scroll pane", "viewport", "layered pane",
     "split pane", "tool bar", "menu bar", "page tab list", "tree", "list", "table", "document web",
     "document frame", "application", "unknown", "redundant object", "notification", "static", "label",
-    "heading", "paragraph", "image", "separator", "status bar", "scroll bar", "embedded",
+    "heading", "paragraph", "image", "separator", "status bar", "scroll bar", "embedded", "internal frame",
     "landmark", "table row", "article", "form", "grouping", "group", "region", "navigation",
     "list box", "block quote", "content deletion", "content insertion", "footer", "header",
 }
@@ -157,7 +157,7 @@ def wanted(role, acts):
     return any(a.startswith(ACTION_PREFERENCE) for a in acts)
 
 
-def scan(frame, window, chromium=False, scale=1.0):
+def scan(frame, window, chromium=False, scale=1.0, gecko=False):
     wx, wy = window["at"]
     ww, wh = window["size"]
     found = {}
@@ -169,7 +169,7 @@ def scan(frame, window, chromium=False, scale=1.0):
         node, in_doc = stack.pop()
         nodes += 1
         showing = node is frame or is_showing(node)
-        if not showing and not chromium:
+        if not showing and not (chromium or (gecko and in_doc)):
             continue
         try:
             role = node.get_role_name()
@@ -177,10 +177,11 @@ def scan(frame, window, chromium=False, scale=1.0):
         except Exception:
             continue
         child_in_doc = in_doc or role == "document web"
-        if chromium and in_doc and count > 0 and node is not frame:
+        if (chromium or gecko) and in_doc and count > 0 and node is not frame:
             try:
                 b = node.get_extents(Atspi.CoordType.WINDOW)
-                bx, by, bw, bh = b.x / scale, b.y / scale, b.width / scale, b.height / scale
+                f = scale if chromium else 1.0
+                bx, by, bw, bh = b.x / f, b.y / f, b.width / f, b.height / f
                 if bw > 0 and bh > 0 and (bx >= ww or by >= wh or bx + bw <= 0 or by + bh <= 0):
                     continue
             except Exception:
@@ -248,7 +249,7 @@ SCROLL_ROLES = {"scroll pane", "viewport"}
 MAX_AREAS = 9
 
 
-def scroll_areas(frame, window, chromium=False, scale=1.0):
+def scroll_areas(frame, window, chromium=False, scale=1.0, gecko=False):
     wx, wy = window["at"]
     ww, wh = window["size"]
     found = []
@@ -276,7 +277,7 @@ def scroll_areas(frame, window, chromium=False, scale=1.0):
         node, in_doc, parent_rect = stack.pop()
         nodes += 1
         showing = node is frame or is_showing(node)
-        if not showing and not chromium:
+        if not showing and not (chromium or (gecko and in_doc)):
             continue
         try:
             role = node.get_role_name()
@@ -285,7 +286,7 @@ def scroll_areas(frame, window, chromium=False, scale=1.0):
         except Exception:
             continue
         child_in_doc = in_doc or role == "document web"
-        if chromium and in_doc and node is not frame:
+        if (chromium or gecko) and in_doc and node is not frame:
             x, y, w, h = rect
             if w > 0 and h > 0 and (x >= ww or y >= wh or x + w <= 0 or y + h <= 0):
                 continue
@@ -412,20 +413,22 @@ def main(argv):
         out({"error": "no accessible window", "window": win})
         return 1
     try:
-        chromium = (app.get_toolkit_name() or "") == "Chromium"
+        toolkit = app.get_toolkit_name() or ""
     except Exception:
-        chromium = False
+        toolkit = ""
+    chromium = toolkit == "Chromium"
+    gecko = toolkit == "Gecko"
     scale = 1.0
     for m in hyprctl_json("monitors") or []:
         if m.get("id") == window.get("monitor"):
             scale = float(m.get("scale") or 1.0)
     if scroll_mode:
-        areas, stats = scroll_areas(frame, window, chromium, scale)
+        areas, stats = scroll_areas(frame, window, chromium, scale, gecko)
         pointer = hyprctl_json("cursorpos") or {}
         out({"window": win, "areas": areas, "stats": stats,
              "pointer": {"x": pointer.get("x", -1), "y": pointer.get("y", -1)}})
         return 0
-    items, refs, stats = scan(frame, window, chromium, scale)
+    items, refs, stats = scan(frame, window, chromium, scale, gecko)
     stats["chromium"] = chromium
     stats["scale"] = scale
     out({"window": win, "items": items, "stats": stats})

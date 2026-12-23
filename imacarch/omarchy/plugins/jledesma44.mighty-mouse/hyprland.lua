@@ -18,16 +18,7 @@ local function read_settings()
 end
 
 local function mighty_mouse()
-  local window = hl.get_active_window()
-  local class = ((window and window.class) or ""):lower()
-  if class:find("^firefox") then
-    hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "F", state = "down" }))
-    hl.timer(function()
-      hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "F", state = "up" }))
-    end, { timeout = 50, type = "oneshot" })
-  else
-    hl.exec_cmd("omarchy-shell shell toggle jledesma44.mighty-mouse")
-  end
+  hl.exec_cmd("omarchy-shell shell toggle jledesma44.mighty-mouse")
 end
 
 local s = read_settings()
