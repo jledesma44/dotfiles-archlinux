@@ -4,9 +4,9 @@
   scan [--address 0x...]
 
 Prints one JSON line: {"window": {...}, "items": [{"x", "y", "w", "h", "role"}]},
-with positions in global logical pixels, or {"error": "..."}. Then reads one
-line from stdin, "press N" or "cancel", acts on it, prints {"ok": ..., "how": ...}
-and exits. The whole run ends after DEADLINE seconds.
+with positions in global logical pixels, or {"error": "..."}. Then reads
+lines from stdin: any number of "focus N" (each answered with {"focused": ...}),
+then "press N" or "cancel", prints {"ok": ..., "how": ...} and exits. The whole run ends after DEADLINE seconds.
 """
 import signal
 
@@ -296,6 +296,21 @@ def main(argv):
     out({"window": win, "items": items, "stats": stats})
 
     line = sys.stdin.readline().strip()
+    while line.startswith("focus "):
+        signal.alarm(DEADLINE)
+        try:
+            index = int(line[6:])
+        except ValueError:
+            index = -1
+        focused = False
+        if 0 <= index < len(refs):
+            try:
+                comp = refs[index][0].get_component_iface()
+                focused = bool(comp is not None and comp.grab_focus())
+            except Exception:
+                focused = False
+        out({"focused": focused})
+        line = sys.stdin.readline().strip()
     if line.startswith("press "):
         try:
             index = int(line[6:])

@@ -22,5 +22,11 @@
   "general.keybindPress": "Press keys…",
   "general.keybindTaken": "Already used by \"%1\". Try another",
   "general.keybindInvalid": "That shortcut can't be used. Try another",
-  "general.keybindNeedsModifier": "Hold Super, Ctrl or Alt with the key"
+  "general.keybindNeedsModifier": "Hold Super, Ctrl or Alt with the key",
+  "hint.selected": "Space or Enter clicks. Backspace picks again",
+  "tab.clicking": "Clicking",
+  "clicking.auto": "Click automatically",
+  "clicking.autoOn": "Typing a label clicks it right away",
+  "clicking.autoOff": "Typing a label selects it. Press Space or Enter to click",
+  "hint.subFocus": "Q–C picks part of the cell, then Space or Enter clicks. Shift right-clicks"
 }

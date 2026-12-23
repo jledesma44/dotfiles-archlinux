@@ -1,9 +1,13 @@
 #!/bin/bash
-[[ $# -eq 3 && $1 =~ ^-?[0-9]{1,6}$ && $2 =~ ^-?[0-9]{1,6}$ && $3 =~ ^(left|right)$ ]] || {
-    echo "usage: click X Y left|right" >&2
+[[ $# -eq 3 && $1 =~ ^-?[0-9]{1,6}$ && $2 =~ ^-?[0-9]{1,6}$ && $3 =~ ^(left|right|move)$ ]] || {
+    echo "usage: click X Y left|right|move" >&2
     exit 2
 }
 x=$1 y=$2 button=$3
+
+if [[ $button == move ]]; then
+    exec timeout 2 hyprctl dispatch "hl.dsp.cursor.move({ x = $x, y = $y })" >/dev/null
+fi
 
 for _ in $(seq 20); do
     hyprctl layers -j 2>/dev/null | grep -q '"jledesma44-mighty-mouse"' || break

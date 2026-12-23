@@ -27,6 +27,9 @@ Item {
   property var cells: []
   property var cell: null
   property var subs: []
+  property var selected: null
+  property var selectedSub: null
+  property string clickMode: "auto"
 
   readonly property string helperPath: Qt.resolvedUrl("bin/scan").toString().replace(/^file:\/\//, "")
   readonly property string clickPath: Qt.resolvedUrl("bin/click").toString().replace(/^file:\/\//, "")
@@ -37,6 +40,18 @@ Item {
     : null
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  FileView {
+    id: settingsFile
+    path: Quickshell.env("HOME") + "/.config/omarchy/mighty-mouse.json"
+    printErrors: false
+    onLoaded: {
+      var data = null
+      try { data = JSON.parse(settingsFile.text()) } catch (e) {}
+      root.clickMode = data && data.click_mode === "focus" ? "focus" : "auto"
+    }
+    onLoadFailed: root.clickMode = "auto"
+  }
 
   function open(payloadJson) {
     root.typed = ""
@@ -50,6 +65,9 @@ Item {
     root.cells = []
     root.cell = null
     root.subs = []
+    root.selected = null
+    root.selectedSub = null
+    settingsFile.reload()
     root.opened = true
     loadingDelay.restart()
     pressTimeout.stop()
@@ -80,10 +98,10 @@ Item {
       root.shell.hide((root.manifest && root.manifest.id) || "jledesma44.mighty-mouse")
   }
 
-  function send(line) {
+  function send(line, keepOpen) {
     if (!helper.running || !helper.stdinEnabled) return
     helper.write(line + "\n")
-    helper.stdinEnabled = false
+    if (!keepOpen) helper.stdinEnabled = false
   }
 
   function received(line) {
@@ -104,6 +122,8 @@ Item {
   }
 
   function enterGrid() {
+    root.selected = null
+    root.selectedSub = null
     root.typed = ""
     root.cell = null
     root.subs = []
@@ -113,6 +133,7 @@ Item {
 
   function leaveGrid() {
     if (root.items.length === 0) return
+    root.selectedSub = null
     root.typed = ""
     root.cell = null
     root.subs = []
@@ -127,6 +148,10 @@ Item {
     if (!root.loaded) return
     var list = root.mode === "grid" ? root.cells : root.items
     if (list.length === 0) return
+    if (root.selected) {
+      root.selected = null
+      root.typed = ""
+    }
     var next = root.typed + ch
     var hit = null
     var any = false
@@ -144,6 +169,9 @@ Item {
       root.subs = Labels.subCells(hit)
       root.typed = ""
       root.mode = "sub"
+    } else if (root.clickMode === "focus") {
+      root.selected = hit
+      root.send("focus " + hit.index, true)
     } else {
       root.activate(hit)
     }
@@ -164,7 +192,19 @@ Item {
 
   function subKey(ch, button) {
     var i = Labels.SUB_KEYS.indexOf(ch)
-    if (i >= 0 && root.subs[i]) root.clickAt(root.subs[i], button)
+    if (i < 0 || !root.subs[i]) return
+    if (root.clickMode !== "focus") {
+      root.clickAt(root.subs[i], button)
+      return
+    }
+    root.selectedSub = root.subs[i]
+    var p = Labels.center(root.subs[i])
+    Quickshell.execDetached([root.clickPath, String(p.x), String(p.y), "move"])
+  }
+
+  function confirm(button) {
+    if (root.mode === "labels" && root.selected) root.activate(root.selected)
+    else if (root.mode === "sub") root.clickAt(root.selectedSub || root.cell, button)
   }
 
   function release() {
@@ -251,7 +291,12 @@ Item {
             else root.leaveGrid()
           }
         } else if (event.key === Qt.Key_Backspace) {
-          if (root.mode === "sub") {
+          if (root.selected) {
+            root.selected = null
+            root.typed = root.typed.slice(0, -1)
+          } else if (root.selectedSub) {
+            root.selectedSub = null
+          } else if (root.mode === "sub") {
             root.mode = "grid"
             root.cell = null
             root.subs = []
@@ -260,8 +305,8 @@ Item {
           } else {
             root.dismiss()
           }
-        } else if (root.mode === "sub" && (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
-          root.clickAt(root.cell, shift ? "right" : "left")
+        } else if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+          root.confirm(shift ? "right" : "left")
         } else if (event.text && event.text.length === 1) {
           var ch = event.text.toLowerCase()
           if (ch >= "a" && ch <= "z") {
@@ -322,6 +367,18 @@ Item {
             }
           }
         }
+      }
+
+      Rectangle {
+        visible: root.mode === "labels" && root.selected !== null
+        x: root.selected ? root.selected.x - root.originX - Style.space(2) : 0
+        y: root.selected ? root.selected.y - root.originY - Style.space(2) : 0
+        width: root.selected ? root.selected.w + Style.space(4) : 0
+        height: root.selected ? root.selected.h + Style.space(4) : 0
+        radius: Style.space(4)
+        color: Qt.alpha(Commons.Color.accent, 0.12)
+        border.width: 2
+        border.color: Commons.Color.accent
       }
 
       Repeater {
@@ -395,9 +452,10 @@ Item {
 
             Rectangle {
               anchors.fill: parent
-              color: "transparent"
-              border.width: 1
-              border.color: Qt.alpha(Commons.Color.accent, 0.35)
+              readonly property bool chosen: root.selectedSub !== null && root.selectedSub.label === subCell.modelData.label
+              color: chosen ? Qt.alpha(Commons.Color.accent, 0.3) : "transparent"
+              border.width: chosen ? 2 : 1
+              border.color: Qt.alpha(Commons.Color.accent, chosen ? 1 : 0.35)
             }
 
             Text {
@@ -414,7 +472,7 @@ Item {
       }
 
       Rectangle {
-        visible: root.showLoading || root.status !== "" || root.mode !== "labels"
+        visible: root.showLoading || root.status !== "" || root.mode !== "labels" || root.selected !== null
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Style.space(48)
@@ -430,8 +488,9 @@ Item {
           anchors.centerIn: parent
           textFormat: Text.PlainText
           text: root.status ? strings.t("status." + root.status)
+            : root.selected || root.selectedSub ? strings.t("hint.selected")
             : root.mode === "grid" ? strings.t("hint.grid")
-            : root.mode === "sub" ? strings.t("hint.sub")
+            : root.mode === "sub" ? strings.t(root.clickMode === "focus" ? "hint.subFocus" : "hint.sub")
             : strings.t("status.loading")
           color: Commons.Color.menu.text
           font.family: Style.font.menuFamily

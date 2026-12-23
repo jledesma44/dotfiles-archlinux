@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Usage: settings get | set launch_at_login|accessibility true|false |
+set click_mode auto|focus |
 set keybind "SUPER + SEMICOLON" | suspend | resume"""
 
 import json
@@ -11,7 +12,7 @@ import sys
 HOME = os.path.expanduser("~")
 JSON_PATH = os.path.join(HOME, ".config", "omarchy", "mighty-mouse.json")
 
-DEFAULTS = {"launch_at_login": True, "accessibility": True, "keybind": "SUPER + SEMICOLON"}
+DEFAULTS = {"launch_at_login": True, "accessibility": True, "keybind": "SUPER + SEMICOLON", "click_mode": "auto"}
 
 MODS = {"SUPER": 64, "SHIFT": 1, "CTRL": 4, "ALT": 8}
 MOD_ORDER = ["SUPER", "CTRL", "ALT", "SHIFT"]
@@ -64,6 +65,8 @@ def load():
         for name in ("launch_at_login", "accessibility"):
             if isinstance(data.get(name), bool):
                 settings[name] = data[name]
+        if data.get("click_mode") in ("auto", "focus"):
+            settings["click_mode"] = data["click_mode"]
         keybind = parse_keybind(data.get("keybind"))
         if keybind:
             settings["keybind"] = keybind
@@ -147,6 +150,12 @@ def main(argv):
         settings[name] = value == "true"
         if name == "accessibility":
             set_accessibility(settings[name])
+        save(settings)
+        out(state(settings))
+    if name == "click_mode":
+        if value not in ("auto", "focus"):
+            out({"error": "usage"}, 2)
+        settings["click_mode"] = value
         save(settings)
         out(state(settings))
     if name == "keybind":

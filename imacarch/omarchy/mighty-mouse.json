@@ -1,5 +1,6 @@
 {
   "launch_at_login": true,
   "accessibility": true,
-  "keybind": "SUPER + SEMICOLON"
+  "keybind": "SUPER + SEMICOLON",
+  "click_mode": "auto"
 }

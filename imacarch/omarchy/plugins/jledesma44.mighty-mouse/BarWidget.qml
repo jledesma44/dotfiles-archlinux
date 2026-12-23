@@ -18,6 +18,7 @@ Panel {
   property bool launchAtLogin: true
   property bool accessibilityLive: false
   property string keybind: "SUPER + SEMICOLON"
+  property bool clickAuto: true
   property bool recording: false
   property string keybindError: ""
   property string takenBy: ""
@@ -25,7 +26,8 @@ Panel {
   property var queue: []
 
   readonly property string settingsPath: Qt.resolvedUrl("bin/settings").toString().replace(/^file:\/\//, "")
-  readonly property int rowCount: 3
+  readonly property var tabs: ["general", "clicking"]
+  readonly property int rowCount: tab === "general" ? 3 : 1
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
@@ -67,6 +69,7 @@ Panel {
     if (typeof data.launch_at_login === "boolean") root.launchAtLogin = data.launch_at_login
     if (typeof data.accessibility_live === "boolean") root.accessibilityLive = data.accessibility_live
     if (typeof data.keybind === "string" && data.keybind.length <= 64) root.keybind = data.keybind
+    if (data.click_mode === "auto" || data.click_mode === "focus") root.clickAuto = data.click_mode === "auto"
     if (data.error === "taken") {
       root.keybindError = "taken"
       root.takenBy = typeof data.taken_by === "string" ? data.taken_by.slice(0, 80) : ""
@@ -77,6 +80,10 @@ Panel {
 
   function activate(row) {
     root.cursorRow = row
+    if (root.tab === "clicking") {
+      if (row === 0) root.runSettings(["set", "click_mode", root.clickAuto ? "focus" : "auto"])
+      return
+    }
     if (row === 0) root.runSettings(["set", "launch_at_login", root.launchAtLogin ? "false" : "true"])
     else if (row === 1) root.runSettings(["set", "accessibility", root.accessibilityLive ? "false" : "true"])
     else if (row === 2) root.startRecording()
@@ -94,6 +101,13 @@ Panel {
     root.recording = false
     if (cancelled || !combo) root.runSettings(["resume"])
     else root.runSettings(["set", "keybind", combo])
+  }
+
+  function switchTab(dx) {
+    var i = root.tabs.indexOf(root.tab) + dx
+    if (i < 0 || i >= root.tabs.length) return
+    root.tab = root.tabs[i]
+    root.cursorRow = 0
   }
 
   function moveCursor(dy) {
@@ -154,7 +168,10 @@ Panel {
       anchors.fill: parent
       implicitHeight: column.implicitHeight
       blocked: root.recording
-      onMoveRequested: function(dx, dy) { if (dy !== 0) root.moveCursor(dy) }
+      onMoveRequested: function(dx, dy) {
+        if (dx !== 0) root.switchTab(dx)
+        else if (dy !== 0) root.moveCursor(dy)
+      }
       onActivateRequested: if (root.cursorActive) root.activate(root.cursorRow)
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
@@ -220,10 +237,31 @@ Panel {
         }
 
         ButtonGroup {
-          options: [{ value: "general", label: strings.t("tab.general") }]
+          options: [
+            { value: "general", label: strings.t("tab.general") },
+            { value: "clicking", label: strings.t("tab.clicking") }
+          ]
           value: root.tab
           focusable: false
-          onChanged: function(value) { root.tab = value }
+          onChanged: function(value) {
+            root.tab = value
+            root.cursorRow = 0
+          }
+        }
+
+        Column {
+          visible: root.tab === "clicking"
+          width: parent.width
+          spacing: Style.space(8)
+
+          Toggle {
+            width: parent.width
+            label: strings.t("clicking.auto")
+            description: root.clickAuto ? strings.t("clicking.autoOn") : strings.t("clicking.autoOff")
+            checked: root.clickAuto
+            hasCursor: root.cursorActive && root.tab === "clicking" && root.cursorRow === 0
+            onClicked: root.activate(0)
+          }
         }
 
         Column {
@@ -236,7 +274,7 @@ Panel {
             label: strings.t("general.launch")
             description: strings.t("general.launchHint").arg(KeyNames.pretty(root.keybind))
             checked: root.launchAtLogin
-            hasCursor: root.cursorActive && root.cursorRow === 0
+            hasCursor: root.cursorActive && root.tab === "general" && root.cursorRow === 0
             onClicked: root.activate(0)
           }
 
@@ -245,7 +283,7 @@ Panel {
             label: strings.t("general.accessibility")
             description: root.accessibilityLive ? strings.t("general.accessibilityOn") : strings.t("general.accessibilityOff")
             checked: root.accessibilityLive
-            hasCursor: root.cursorActive && root.cursorRow === 1
+            hasCursor: root.cursorActive && root.tab === "general" && root.cursorRow === 1
             onClicked: root.activate(1)
           }
 
@@ -254,7 +292,7 @@ Panel {
             width: parent.width
             implicitHeight: Math.max(54, keyContent.implicitHeight + Style.spacing.huge)
             radius: Style.cornerRadius
-            readonly property bool hot: (root.cursorActive && root.cursorRow === 2) || keyMouse.containsMouse || root.recording
+            readonly property bool hot: (root.cursorActive && root.tab === "general" && root.cursorRow === 2) || keyMouse.containsMouse || root.recording
             readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.foreground
             color: Style.controlFill(false, hot, fg, Commons.Color.accent)
             borderSpec: Border.controlSpec(root.recording ? "focus" : (hot ? "hover-cursor" : "normal"), fg, Commons.Color.accent)
