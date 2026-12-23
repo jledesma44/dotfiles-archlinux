@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find the clickable elements of the focused window through AT-SPI and press one.
 
-  scan [--address 0x...]
+  scan [--scroll] [--address 0x...]
 
 Prints one JSON line: {"window": {...}, "items": [{"x", "y", "w", "h", "role"}]},
 with positions in global logical pixels, or {"error": "..."}. Then reads
@@ -224,6 +224,111 @@ def scan(frame, window, chromium=False, scale=1.0):
                          "truncated": bool(stack)}
 
 
+SCROLL_ROLES = {"scroll pane", "viewport"}
+MAX_AREAS = 9
+
+
+def scroll_areas(frame, window, chromium=False, scale=1.0):
+    wx, wy = window["at"]
+    ww, wh = window["size"]
+    found = []
+    stack = [(frame, False, None)]
+    nodes = 0
+    start = time.monotonic()
+
+    def rect_of(node, in_doc):
+        e = node.get_extents(Atspi.CoordType.WINDOW)
+        x, y, w, h = e.x, e.y, e.width, e.height
+        if chromium and in_doc and scale > 0:
+            x, y, w, h = x / scale, y / scale, w / scale, h / scale
+        return x, y, w, h
+
+    def add(rect, axis, source):
+        x, y, w, h = rect
+        x0, y0 = max(x, 0), max(y, 0)
+        x1, y1 = min(x + w, ww), min(y + h, wh)
+        if x1 - x0 < 60 or y1 - y0 < 40:
+            return
+        found.append({"x": round(x0), "y": round(y0), "w": round(x1 - x0), "h": round(y1 - y0),
+                      "axis": axis, "source": source})
+
+    while stack and nodes < MAX_NODES and time.monotonic() - start < SCAN_SECONDS:
+        node, in_doc, parent_rect = stack.pop()
+        nodes += 1
+        showing = node is frame or is_showing(node)
+        if not showing and not chromium:
+            continue
+        try:
+            role = node.get_role_name()
+            count = node.get_child_count()
+            rect = rect_of(node, in_doc)
+        except Exception:
+            continue
+        child_in_doc = in_doc or role == "document web"
+        if chromium and in_doc and node is not frame:
+            x, y, w, h = rect
+            if w > 0 and h > 0 and (x >= ww or y >= wh or x + w <= 0 or y + h <= 0):
+                continue
+        children = []
+        for i in range(min(count, 400)):
+            try:
+                child = node.get_child_at_index(i)
+            except Exception:
+                child = None
+            if child is not None:
+                children.append(child)
+                stack.append((child, child_in_doc, rect))
+        if node is frame or not showing:
+            continue
+        x, y, w, h = rect
+        if role in SCROLL_ROLES:
+            add(rect, "both", "role")
+        elif role == "scroll bar" and parent_rect is not None and w > 0 and h > 0:
+            px, py, pw, ph = parent_rect
+            if h >= w:
+                add((px, y, x + w - px, h), "vertical", "bar")
+            else:
+                add((x, py, w, y + h - py), "horizontal", "bar")
+        elif (in_doc or role in ("list", "tree", "table", "tree table", "panel", "section", "document web")) \
+                and w >= 80 and h >= 60 and children:
+            top, bottom, left, right = y, y + h, x, x + w
+            inside = False
+            for child in children[:400]:
+                try:
+                    cx, cy, cw, ch = rect_of(child, child_in_doc)
+                except Exception:
+                    continue
+                if cw <= 0 or ch <= 0:
+                    continue
+                if cx < x + w and cx + cw > x and cy < y + h and cy + ch > y:
+                    inside = True
+                top, bottom = min(top, cy), max(bottom, cy + ch)
+                left, right = min(left, cx), max(right, cx + cw)
+            vertical = top < y - 8 or bottom > y + h + 8
+            horizontal = left < x - 8 or right > x + w + 8
+            if inside and (vertical or horizontal):
+                add(rect, "both" if vertical and horizontal else "vertical" if vertical else "horizontal", "overflow")
+
+    areas = []
+    for a in sorted(found, key=lambda a: (a["source"] == "overflow", -a["w"] * a["h"])):
+        dup = False
+        for b in areas:
+            ix = max(0, min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"]))
+            iy = max(0, min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"]))
+            inter = ix * iy
+            if inter and inter / float(a["w"] * a["h"] + b["w"] * b["h"] - inter) > 0.8:
+                dup = True
+                break
+        if not dup:
+            areas.append(a)
+    areas.sort(key=lambda a: -a["w"] * a["h"])
+    areas = areas[:MAX_AREAS]
+    for a in areas:
+        a["x"] += wx
+        a["y"] += wy
+    return areas, {"nodes": nodes, "seconds": round(time.monotonic() - start, 3), "truncated": bool(stack)}
+
+
 def press(node, role):
     if role in EDITABLE:
         try:
@@ -263,6 +368,10 @@ def press(node, role):
 
 def main(argv):
     address = None
+    scroll_mode = False
+    if argv and argv[0] == "--scroll":
+        scroll_mode = True
+        argv = argv[1:]
     if len(argv) == 2 and argv[0] == "--address":
         address = argv[1]
     elif argv:
@@ -290,6 +399,12 @@ def main(argv):
     for m in hyprctl_json("monitors") or []:
         if m.get("id") == window.get("monitor"):
             scale = float(m.get("scale") or 1.0)
+    if scroll_mode:
+        areas, stats = scroll_areas(frame, window, chromium, scale)
+        pointer = hyprctl_json("cursorpos") or {}
+        out({"window": win, "areas": areas, "stats": stats,
+             "pointer": {"x": pointer.get("x", -1), "y": pointer.get("y", -1)}})
+        return 0
     items, refs, stats = scan(frame, window, chromium, scale)
     stats["chromium"] = chromium
     stats["scale"] = scale

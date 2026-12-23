@@ -30,9 +30,15 @@ Item {
   property var selected: null
   property var selectedSub: null
   property string clickMode: "auto"
+  property var areas: []
+  property int areaIndex: -1
+  property int scrollStep: 30
+  property bool rescanning: false
+  property string scrollAddress: ""
 
   readonly property string helperPath: Qt.resolvedUrl("bin/scan").toString().replace(/^file:\/\//, "")
   readonly property string clickPath: Qt.resolvedUrl("bin/click").toString().replace(/^file:\/\//, "")
+  readonly property string scrollPath: Qt.resolvedUrl("bin/scroll").toString().replace(/^file:\/\//, "")
   readonly property int originX: panel.screen ? panel.screen.x : 0
   readonly property int originY: panel.screen ? panel.screen.y : 0
   readonly property var screenRect: panel.screen
@@ -49,18 +55,31 @@ Item {
       var data = null
       try { data = JSON.parse(settingsFile.text()) } catch (e) {}
       root.clickMode = data && data.click_mode === "focus" ? "focus" : "auto"
+      var steps = { slow: 15, normal: 30, fast: 60 }
+      root.scrollStep = data && steps[data.scroll_speed] ? steps[data.scroll_speed] : 30
     }
-    onLoadFailed: root.clickMode = "auto"
+    onLoadFailed: {
+      root.clickMode = "auto"
+      root.scrollStep = 30
+    }
   }
 
   function open(payloadJson) {
+    var payload = {}
+    try { payload = JSON.parse(payloadJson || "{}") || {} } catch (e) {}
     root.typed = ""
     root.pressed = false
     root.items = []
     root.status = ""
     root.loaded = false
     root.showLoading = false
-    root.mode = "labels"
+    root.mode = payload.mode === "scroll" ? "scroll" : "labels"
+    root.areas = []
+    root.areaIndex = -1
+    root.rescanning = false
+    root.scrollAddress = ""
+    rescanTimer.stop()
+    if (root.mode === "scroll") Quickshell.execDetached([root.scrollPath, "save"])
     root.win = null
     root.cells = []
     root.cell = null
@@ -86,6 +105,7 @@ Item {
   }
 
   function close() {
+    if (root.opened && root.mode === "scroll") Quickshell.execDetached([root.scrollPath, "restore"])
     root.opened = false
     loadingDelay.stop()
     statusClose.stop()
@@ -109,6 +129,34 @@ Item {
     root.loaded = true
     loadingDelay.stop()
     root.showLoading = false
+    if (root.mode === "scroll") {
+      var found = Labels.parseAreas(line)
+      if (root.rescanning) {
+        root.rescanning = false
+        if (found.error) return
+        var old = root.areas[root.areaIndex]
+        var keep = found.areas.length === root.areas.length ? root.areaIndex : -1
+        if (keep < 0 && old) {
+          var c = Labels.center(old)
+          keep = 0
+          for (var n = 0; n < found.areas.length; n++) {
+            var b = found.areas[n]
+            if (c.x >= b.x && c.x < b.x + b.w && c.y >= b.y && c.y < b.y + b.h) keep = n
+          }
+        }
+        root.areas = found.areas
+        root.areaIndex = Math.max(0, Math.min(keep, found.areas.length - 1))
+        return
+      }
+      root.areas = found.areas
+      root.areaIndex = found.selected
+      root.scrollAddress = found.address
+      if (found.error) {
+        root.status = found.error
+        statusClose.restart()
+      }
+      return
+    }
     var result = Labels.parse(line)
     root.items = result.items || []
     root.win = result.window
@@ -207,6 +255,50 @@ Item {
     else if (root.mode === "sub") root.clickAt(root.selectedSub || root.cell, button)
   }
 
+  function scrollBy(dy, dx) {
+    var a = root.areas[root.areaIndex]
+    if (!a) return
+    if (a.axis === "vertical") dx = 0
+    if (a.axis === "horizontal" && dx === 0) {
+      dx = dy
+      dy = 0
+    }
+    var p = Labels.center(a)
+    Quickshell.execDetached([root.scrollPath, String(p.x), String(p.y), String(Math.round(dy)), String(Math.round(dx))])
+    rescanTimer.restart()
+  }
+
+  function scrollKey(event) {
+    var step = root.scrollStep
+    var t = event.text
+    if (event.key === Qt.Key_Escape || event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+      root.dismiss()
+    } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+      if (root.areas.length === 0) return
+      var back = event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier)
+      root.areaIndex = (root.areaIndex + (back ? root.areas.length - 1 : 1)) % root.areas.length
+    } else if (t >= "1" && t <= "9") {
+      var i = Number(t) - 1
+      if (i < root.areas.length) root.areaIndex = i
+    } else if (t === "j" || event.key === Qt.Key_Down) {
+      root.scrollBy(step, 0)
+    } else if (t === "k" || event.key === Qt.Key_Up) {
+      root.scrollBy(-step, 0)
+    } else if (t === "l" || event.key === Qt.Key_Right) {
+      root.scrollBy(0, step)
+    } else if (t === "h" || event.key === Qt.Key_Left) {
+      root.scrollBy(0, -step)
+    } else if (t === "d" || event.key === Qt.Key_PageDown) {
+      root.scrollBy(step * 6, 0)
+    } else if (t === "u" || event.key === Qt.Key_PageUp) {
+      root.scrollBy(-step * 6, 0)
+    } else if (t === "G" || event.key === Qt.Key_End) {
+      root.scrollBy(step * 300, 0)
+    } else if (t === "g" || event.key === Qt.Key_Home) {
+      root.scrollBy(-step * 300, 0)
+    }
+  }
+
   function release() {
     pressTimeout.stop()
     if (root.shell && typeof root.shell.hide === "function")
@@ -230,6 +322,20 @@ Item {
   }
 
   Timer {
+    id: rescanTimer
+    interval: 450
+    onTriggered: {
+      if (!root.opened || root.mode !== "scroll") return
+      if (helper.running) {
+        restart()
+        return
+      }
+      root.rescanning = true
+      root.startHelper()
+    }
+  }
+
+  Timer {
     id: statusClose
     interval: 1600
     onTriggered: root.dismiss()
@@ -237,7 +343,9 @@ Item {
 
   Process {
     id: helper
-    command: [root.helperPath]
+    command: root.mode !== "scroll" ? [root.helperPath]
+      : root.scrollAddress ? [root.helperPath, "--scroll", "--address", root.scrollAddress]
+      : [root.helperPath, "--scroll"]
     stdout: SplitParser {
       onRead: function(line) { root.received(line) }
     }
@@ -267,6 +375,9 @@ Item {
     id: panel
     shown: root.opened
     WlrLayershell.namespace: "jledesma44-mighty-mouse"
+    mask: root.mode === "scroll" ? passThrough : null
+
+    Region { id: passThrough }
 
     MouseArea {
       anchors.fill: parent
@@ -283,6 +394,11 @@ Item {
       Keys.priority: Keys.BeforeItem
       Keys.onPressed: function(event) {
         var shift = (event.modifiers & Qt.ShiftModifier) !== 0
+        if (root.mode === "scroll") {
+          root.scrollKey(event)
+          event.accepted = true
+          return
+        }
         if (event.key === Qt.Key_Escape) {
           root.dismiss()
         } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
@@ -361,6 +477,52 @@ Item {
               textFormat: Text.PlainText
               text: tag.modelData.label.slice(root.typed.length).toUpperCase()
               color: Commons.Color.menu.background
+              font.family: Style.font.menuFamily
+              font.pixelSize: Style.font.body
+              font.bold: true
+            }
+          }
+        }
+      }
+
+      Repeater {
+        model: root.mode === "scroll" ? root.areas : []
+
+        delegate: Item {
+          id: area
+          required property var modelData
+          required property int index
+          readonly property bool chosen: index === root.areaIndex
+
+          x: modelData.x - root.originX
+          y: modelData.y - root.originY
+          width: modelData.w
+          height: modelData.h
+
+          Rectangle {
+            anchors.fill: parent
+            color: area.chosen ? Qt.alpha(Commons.Color.accent, 0.06) : "transparent"
+            border.width: area.chosen ? 3 : 1
+            border.color: Qt.alpha(Commons.Color.accent, area.chosen ? 1 : 0.5)
+            radius: Style.space(4)
+          }
+
+          Rectangle {
+            x: Style.space(6)
+            y: Style.space(6)
+            width: areaText.implicitWidth + Style.space(12)
+            height: areaText.implicitHeight + Style.space(4)
+            radius: Style.space(3)
+            color: area.chosen ? Commons.Color.accent : Commons.Color.menu.background
+            border.width: 1
+            border.color: Commons.Color.accent
+
+            Text {
+              id: areaText
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: area.modelData.label
+              color: area.chosen ? Commons.Color.menu.background : Commons.Color.accent
               font.family: Style.font.menuFamily
               font.pixelSize: Style.font.body
               font.bold: true
@@ -488,6 +650,7 @@ Item {
           anchors.centerIn: parent
           textFormat: Text.PlainText
           text: root.status ? strings.t("status." + root.status)
+            : root.mode === "scroll" ? (root.loaded ? strings.t(root.areas.length > 1 ? "hint.scrollMany" : "hint.scroll") : strings.t("status.loadingAreas"))
             : root.selected || root.selectedSub ? strings.t("hint.selected")
             : root.mode === "grid" ? strings.t("hint.grid")
             : root.mode === "sub" ? strings.t(root.clickMode === "focus" ? "hint.subFocus" : "hint.sub")

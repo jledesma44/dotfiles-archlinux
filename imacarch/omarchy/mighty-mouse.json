@@ -2,5 +2,7 @@
   "launch_at_login": true,
   "accessibility": true,
   "keybind": "SUPER + SEMICOLON",
-  "click_mode": "auto"
+  "click_mode": "focus",
+  "scroll_keybind": "SUPER + APOSTROPHE",
+  "scroll_speed": "slow"
 }

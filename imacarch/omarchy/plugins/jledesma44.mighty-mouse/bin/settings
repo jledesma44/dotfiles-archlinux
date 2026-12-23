@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Usage: settings get | set launch_at_login|accessibility true|false |
-set click_mode auto|focus |
-set keybind "SUPER + SEMICOLON" | suspend | resume"""
+set click_mode auto|focus | set scroll_speed slow|normal|fast |
+set keybind|scroll_keybind "SUPER + SEMICOLON" |
+suspend | resume"""
 
 import json
 import os
@@ -12,7 +13,8 @@ import sys
 HOME = os.path.expanduser("~")
 JSON_PATH = os.path.join(HOME, ".config", "omarchy", "mighty-mouse.json")
 
-DEFAULTS = {"launch_at_login": True, "accessibility": True, "keybind": "SUPER + SEMICOLON", "click_mode": "auto"}
+DEFAULTS = {"launch_at_login": True, "accessibility": True, "keybind": "SUPER + SEMICOLON", "click_mode": "auto",
+            "scroll_keybind": "SUPER + APOSTROPHE", "scroll_speed": "normal"}
 
 MODS = {"SUPER": 64, "SHIFT": 1, "CTRL": 4, "ALT": 8}
 MOD_ORDER = ["SUPER", "CTRL", "ALT", "SHIFT"]
@@ -21,7 +23,7 @@ NAMED_KEYS = {
     "BRACKETRIGHT", "MINUS", "EQUAL", "GRAVE", "BACKSLASH", "SPACE",
 }
 KEY_RE = re.compile(r"^(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$")
-OWN_DESCRIPTIONS = {"Mighty Mouse", "Mighty Mouse on the app itself"}
+OWN_DESCRIPTIONS = {"Mighty Mouse", "Mighty Mouse on the app itself", "Mighty Mouse scroll"}
 
 
 def out(obj, code=0):
@@ -67,9 +69,12 @@ def load():
                 settings[name] = data[name]
         if data.get("click_mode") in ("auto", "focus"):
             settings["click_mode"] = data["click_mode"]
-        keybind = parse_keybind(data.get("keybind"))
-        if keybind:
-            settings["keybind"] = keybind
+        if data.get("scroll_speed") in ("slow", "normal", "fast"):
+            settings["scroll_speed"] = data["scroll_speed"]
+        for name in ("keybind", "scroll_keybind"):
+            keybind = parse_keybind(data.get(name))
+            if keybind:
+                settings[name] = keybind
     return settings
 
 
@@ -100,6 +105,14 @@ def set_accessibility(on):
     run(["gsettings", "set", "org.gnome.desktop.interface", "toolkit-accessibility", value])
     run(["busctl", "--user", "set-property", "org.a11y.Bus", "/org/a11y/bus",
          "org.a11y.Status", "IsEnabled", "b", value])
+
+
+def shift_variant(keybind):
+    parts = keybind.split(" + ")
+    if "SHIFT" in parts:
+        return None
+    mods = [m for m in MOD_ORDER if m in parts[:-1] or m == "SHIFT"]
+    return " + ".join(mods + [parts[-1]])
 
 
 def conflict(keybind):
@@ -158,16 +171,31 @@ def main(argv):
         settings["click_mode"] = value
         save(settings)
         out(state(settings))
-    if name == "keybind":
+    if name == "scroll_speed":
+        if value not in ("slow", "normal", "fast"):
+            out({"error": "usage"}, 2)
+        settings["scroll_speed"] = value
+        save(settings)
+        out(state(settings))
+    if name in ("keybind", "scroll_keybind"):
         keybind = parse_keybind(value)
         if not keybind:
             save(settings)
-            out(dict(state(settings), error="invalid"), 1)
-        taken = conflict(keybind)
+            out(dict(state(settings), error="invalid", field=name), 1)
+        taken = None
+        if name == "keybind":
+            other = settings["scroll_keybind"]
+            if keybind == other or shift_variant(keybind) == other:
+                taken = "Mighty Mouse scroll"
+        else:
+            other = settings["keybind"]
+            if keybind == other or keybind == shift_variant(other):
+                taken = "Mighty Mouse"
+        taken = taken or conflict(keybind)
         if taken:
             save(settings)
-            out(dict(state(settings), error="taken", taken_by=taken), 1)
-        settings["keybind"] = keybind
+            out(dict(state(settings), error="taken", taken_by=taken, field=name), 1)
+        settings[name] = keybind
         save(settings)
         out(state(settings))
     out({"error": "usage"}, 2)

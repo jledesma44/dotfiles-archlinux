@@ -19,15 +19,19 @@ Panel {
   property bool accessibilityLive: false
   property string keybind: "SUPER + SEMICOLON"
   property bool clickAuto: true
+  property string scrollKeybind: "SUPER + APOSTROPHE"
+  property string scrollSpeed: "normal"
   property bool recording: false
+  property string recordingField: ""
   property string keybindError: ""
+  property string errorField: ""
   property string takenBy: ""
   property bool busy: false
   property var queue: []
 
   readonly property string settingsPath: Qt.resolvedUrl("bin/settings").toString().replace(/^file:\/\//, "")
-  readonly property var tabs: ["general", "clicking"]
-  readonly property int rowCount: tab === "general" ? 3 : 1
+  readonly property var tabs: ["general", "clicking", "scrolling"]
+  readonly property int rowCount: tab === "general" ? 3 : tab === "scrolling" ? 2 : 1
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
@@ -70,6 +74,9 @@ Panel {
     if (typeof data.accessibility_live === "boolean") root.accessibilityLive = data.accessibility_live
     if (typeof data.keybind === "string" && data.keybind.length <= 64) root.keybind = data.keybind
     if (data.click_mode === "auto" || data.click_mode === "focus") root.clickAuto = data.click_mode === "auto"
+    if (typeof data.scroll_keybind === "string" && data.scroll_keybind.length <= 64) root.scrollKeybind = data.scroll_keybind
+    if (["slow", "normal", "fast"].indexOf(data.scroll_speed) >= 0) root.scrollSpeed = data.scroll_speed
+    root.errorField = data.field === "scroll_keybind" ? "scroll_keybind" : "keybind"
     if (data.error === "taken") {
       root.keybindError = "taken"
       root.takenBy = typeof data.taken_by === "string" ? data.taken_by.slice(0, 80) : ""
@@ -84,14 +91,24 @@ Panel {
       if (row === 0) root.runSettings(["set", "click_mode", root.clickAuto ? "focus" : "auto"])
       return
     }
+    if (root.tab === "scrolling") {
+      if (row === 0) root.startRecording("scroll_keybind")
+      else if (row === 1) {
+        var speeds = ["slow", "normal", "fast"]
+        root.runSettings(["set", "scroll_speed", speeds[(speeds.indexOf(root.scrollSpeed) + 1) % speeds.length]])
+      }
+      return
+    }
     if (row === 0) root.runSettings(["set", "launch_at_login", root.launchAtLogin ? "false" : "true"])
     else if (row === 1) root.runSettings(["set", "accessibility", root.accessibilityLive ? "false" : "true"])
-    else if (row === 2) root.startRecording()
+    else if (row === 2) root.startRecording("keybind")
   }
 
-  function startRecording() {
+  function startRecording(field) {
     if (root.recording) return
     root.keybindError = ""
+    root.recordingField = field
+    root.errorField = field
     root.recording = true
     root.runSettings(["suspend"])
   }
@@ -100,7 +117,7 @@ Panel {
     if (!root.recording) return
     root.recording = false
     if (cancelled || !combo) root.runSettings(["resume"])
-    else root.runSettings(["set", "keybind", combo])
+    else root.runSettings(["set", root.recordingField, combo])
   }
 
   function switchTab(dx) {
@@ -239,7 +256,8 @@ Panel {
         ButtonGroup {
           options: [
             { value: "general", label: strings.t("tab.general") },
-            { value: "clicking", label: strings.t("tab.clicking") }
+            { value: "clicking", label: strings.t("tab.clicking") },
+            { value: "scrolling", label: strings.t("tab.scrolling") }
           ]
           value: root.tab
           focusable: false
@@ -261,6 +279,31 @@ Panel {
             checked: root.clickAuto
             hasCursor: root.cursorActive && root.tab === "clicking" && root.cursorRow === 0
             onClicked: root.activate(0)
+          }
+        }
+
+        Column {
+          visible: root.tab === "scrolling"
+          width: parent.width
+          spacing: Style.space(8)
+
+          KeyRow {
+            width: parent.width
+            tabName: "scrolling"
+            rowIndex: 0
+            field: "scroll_keybind"
+            title: strings.t("scrolling.keybind")
+            hint: strings.t("scrolling.keybindHint")
+            cap: KeyNames.pretty(root.scrollKeybind)
+          }
+
+          KeyRow {
+            width: parent.width
+            tabName: "scrolling"
+            rowIndex: 1
+            title: strings.t("scrolling.speed")
+            hint: strings.t("scrolling.speedHint")
+            cap: strings.t("scrolling.speed." + root.scrollSpeed)
           }
         }
 
@@ -287,88 +330,108 @@ Panel {
             onClicked: root.activate(1)
           }
 
-          BorderSurface {
-            id: keyRow
+          KeyRow {
             width: parent.width
-            implicitHeight: Math.max(54, keyContent.implicitHeight + Style.spacing.huge)
-            radius: Style.cornerRadius
-            readonly property bool hot: (root.cursorActive && root.tab === "general" && root.cursorRow === 2) || keyMouse.containsMouse || root.recording
-            readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.foreground
-            color: Style.controlFill(false, hot, fg, Commons.Color.accent)
-            borderSpec: Border.controlSpec(root.recording ? "focus" : (hot ? "hover-cursor" : "normal"), fg, Commons.Color.accent)
-
-            Row {
-              id: keyContent
-              anchors.left: parent.left
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              anchors.leftMargin: keyRow.borderLeft + Style.spacing.rowPaddingX
-              anchors.rightMargin: keyRow.borderRight + Style.spacing.rowPaddingX
-              spacing: Style.spacing.rowPaddingX
-
-              Column {
-                width: parent.width - keycap.width - parent.spacing
-                spacing: Style.spacing.xs
-                anchors.verticalCenter: parent.verticalCenter
-
-                Text {
-                  textFormat: Text.PlainText
-                  text: strings.t("general.keybind")
-                  color: keyRow.fg
-                  font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                  font.pixelSize: Style.font.subtitle
-                  font.bold: true
-                  width: parent.width
-                  elide: Text.ElideRight
-                }
-
-                Text {
-                  textFormat: Text.PlainText
-                  text: root.recording ? strings.t("general.keybindRecording")
-                    : root.keybindError === "taken" ? strings.t("general.keybindTaken").arg(root.takenBy)
-                    : root.keybindError === "invalid" ? strings.t("general.keybindInvalid")
-                    : root.keybindError === "needsModifier" ? strings.t("general.keybindNeedsModifier")
-                    : strings.t("general.keybindHint")
-                  color: root.keybindError !== "" && !root.recording ? Commons.Color.accent : Qt.darker(keyRow.fg, 1.5)
-                  font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                  font.pixelSize: Style.font.caption
-                  wrapMode: Text.WordWrap
-                  width: parent.width
-                }
-              }
-
-              Rectangle {
-                id: keycap
-                anchors.verticalCenter: parent.verticalCenter
-                width: keycapText.implicitWidth + Style.space(16)
-                height: keycapText.implicitHeight + Style.space(8)
-                radius: Style.cornerRadius > 0 ? Style.space(4) : 0
-                color: root.recording ? Commons.Color.accent : Qt.alpha(keyRow.fg, 0.08)
-                border.width: 1
-                border.color: Qt.alpha(keyRow.fg, 0.25)
-
-                Text {
-                  id: keycapText
-                  anchors.centerIn: parent
-                  textFormat: Text.PlainText
-                  text: root.recording ? strings.t("general.keybindPress") : KeyNames.pretty(root.keybind)
-                  color: root.recording ? Commons.Color.menu.background : keyRow.fg
-                  font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                  font.pixelSize: Style.font.body
-                  font.bold: true
-                }
-              }
-            }
-
-            MouseArea {
-              id: keyMouse
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: root.activate(2)
-            }
+            tabName: "general"
+            rowIndex: 2
+            field: "keybind"
+            title: strings.t("general.keybind")
+            hint: strings.t("general.keybindHint")
+            cap: KeyNames.pretty(root.keybind)
           }
         }
+      }
+    }
+  }
+
+  component KeyRow: BorderSurface {
+    id: keyRow
+    property string tabName: ""
+    property int rowIndex: 0
+    property string field: ""
+    property string title: ""
+    property string hint: ""
+    property string cap: ""
+    readonly property bool live: field !== "" && root.recording && root.recordingField === field
+    readonly property bool failed: field !== "" && root.keybindError !== "" && root.errorField === field && !root.recording
+    readonly property bool hot: (root.cursorActive && root.tab === tabName && root.cursorRow === rowIndex) || keyMouse.containsMouse || live
+    readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.foreground
+    implicitHeight: Math.max(54, keyContent.implicitHeight + Style.spacing.huge)
+    radius: Style.cornerRadius
+    color: Style.controlFill(false, hot, fg, Commons.Color.accent)
+    borderSpec: Border.controlSpec(live ? "focus" : (hot ? "hover-cursor" : "normal"), fg, Commons.Color.accent)
+
+    Row {
+      id: keyContent
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.leftMargin: keyRow.borderLeft + Style.spacing.rowPaddingX
+      anchors.rightMargin: keyRow.borderRight + Style.spacing.rowPaddingX
+      spacing: Style.spacing.rowPaddingX
+
+      Column {
+        width: parent.width - keycap.width - parent.spacing
+        spacing: Style.spacing.xs
+        anchors.verticalCenter: parent.verticalCenter
+
+        Text {
+          textFormat: Text.PlainText
+          text: keyRow.title
+          color: keyRow.fg
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+          width: parent.width
+          elide: Text.ElideRight
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          text: keyRow.live ? strings.t("general.keybindRecording")
+            : keyRow.failed && root.keybindError === "taken" ? strings.t("general.keybindTaken").arg(root.takenBy)
+            : keyRow.failed && root.keybindError === "invalid" ? strings.t("general.keybindInvalid")
+            : keyRow.failed && root.keybindError === "needsModifier" ? strings.t("general.keybindNeedsModifier")
+            : keyRow.hint
+          color: keyRow.failed ? Commons.Color.accent : Qt.darker(keyRow.fg, 1.5)
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
+          width: parent.width
+        }
+      }
+
+      Rectangle {
+        id: keycap
+        anchors.verticalCenter: parent.verticalCenter
+        width: keycapText.implicitWidth + Style.space(16)
+        height: keycapText.implicitHeight + Style.space(8)
+        radius: Style.cornerRadius > 0 ? Style.space(4) : 0
+        color: keyRow.live ? Commons.Color.accent : Qt.alpha(keyRow.fg, 0.08)
+        border.width: 1
+        border.color: Qt.alpha(keyRow.fg, 0.25)
+
+        Text {
+          id: keycapText
+          anchors.centerIn: parent
+          textFormat: Text.PlainText
+          text: keyRow.live ? strings.t("general.keybindPress") : keyRow.cap
+          color: keyRow.live ? Commons.Color.menu.background : keyRow.fg
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.body
+          font.bold: true
+        }
+      }
+    }
+
+    MouseArea {
+      id: keyMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: {
+        root.tab = keyRow.tabName
+        root.activate(keyRow.rowIndex)
       }
     }
   }

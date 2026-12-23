@@ -28,5 +28,16 @@
   "clicking.auto": "Click automatically",
   "clicking.autoOn": "Typing a label clicks it right away",
   "clicking.autoOff": "Typing a label selects it. Press Space or Enter to click",
-  "hint.subFocus": "Q–C picks part of the cell, then Space or Enter clicks. Shift right-clicks"
+  "hint.subFocus": "Q–C picks part of the cell, then Space or Enter clicks. Shift right-clicks",
+  "status.loadingAreas": "Finding scrollable areas…",
+  "hint.scroll": "j/k scrolls, h/l sideways, d/u half a page, g/G top and bottom. Esc when done",
+  "hint.scrollMany": "j/k scrolls, d/u half a page, g/G top and bottom. 1–9 or Tab picks an area. Esc when done",
+  "tab.scrolling": "Scrolling",
+  "scrolling.keybind": "Scroll keybind",
+  "scrolling.keybindHint": "Outlines every scrollable area in the focused window. Press Enter, then the new shortcut",
+  "scrolling.speed": "Scroll speed",
+  "scrolling.speedHint": "How far each j or k moves. Press Enter to change",
+  "scrolling.speed.slow": "Slow",
+  "scrolling.speed.normal": "Normal",
+  "scrolling.speed.fast": "Fast"
 }

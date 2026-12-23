@@ -85,3 +85,40 @@ function subCells(cell) {
 function center(r) {
   return { x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) }
 }
+
+function parseAreas(line) {
+  var data
+  try { data = JSON.parse(line) } catch (e) { return { areas: [], selected: -1, error: "failed" } }
+  if (!data || typeof data !== "object") return { areas: [], selected: -1, error: "failed" }
+  var win = rect(data.window)
+  var raw = Array.isArray(data.areas) ? data.areas.slice(0, 9) : []
+  var areas = []
+  for (var i = 0; i < raw.length; i++) {
+    var r = rect(raw[i])
+    if (!r) continue
+    r.axis = raw[i].axis === "vertical" || raw[i].axis === "horizontal" ? raw[i].axis : "both"
+    areas.push(r)
+  }
+  if (areas.length === 0 && win) {
+    win.axis = "both"
+    areas.push(win)
+  }
+  for (var j = 0; j < areas.length; j++) areas[j].label = String(j + 1)
+  if (areas.length === 0) {
+    var known = { "no focused window": "noWindow" }
+    return { areas: [], selected: -1, error: known[data.error] || "failed" }
+  }
+  var p = data.pointer || {}
+  var best = 0, bestSize = -1
+  for (var k = 0; k < areas.length; k++) {
+    var a = areas[k]
+    if (isFinite(p.x) && isFinite(p.y) && p.x >= a.x && p.x < a.x + a.w && p.y >= a.y && p.y < a.y + a.h) {
+      if (bestSize < 0 || a.w * a.h < bestSize) {
+        best = k
+        bestSize = a.w * a.h
+      }
+    }
+  }
+  var address = data.window && /^0x[0-9a-f]+$/.test(String(data.window.address)) ? String(data.window.address) : ""
+  return { areas: areas, selected: best, error: "", address: address }
+}

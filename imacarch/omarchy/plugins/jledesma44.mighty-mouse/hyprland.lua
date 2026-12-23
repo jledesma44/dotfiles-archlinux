@@ -1,7 +1,7 @@
 local settings_path = os.getenv("HOME") .. "/.config/omarchy/mighty-mouse.json"
 
 local function read_settings()
-  local s = { launch_at_login = true, accessibility = true, suspended = false, keybind = "SUPER + SEMICOLON" }
+  local s = { launch_at_login = true, accessibility = true, suspended = false, keybind = "SUPER + SEMICOLON", scroll_keybind = "SUPER + APOSTROPHE" }
   local file = io.open(settings_path, "r")
   if not file then return s end
   local text = file:read("*a") or ""
@@ -10,8 +10,10 @@ local function read_settings()
     local value = text:match('"' .. name .. '"%s*:%s*(%a+)')
     if value == "true" then s[name] = true elseif value == "false" then s[name] = false end
   end
-  local keybind = text:match('"keybind"%s*:%s*"([%u%d +]+)"')
-  if keybind and keybind:match("^[%u%d][%u%d +]*[%u%d]$") then s.keybind = keybind end
+  for _, name in ipairs({ "keybind", "scroll_keybind" }) do
+    local keybind = text:match('"' .. name .. '"%s*:%s*"([%u%d +]+)"')
+    if keybind and keybind:match("^[%u%d][%u%d +]*[%u%d]$") then s[name] = keybind end
+  end
   return s
 end
 
@@ -40,4 +42,7 @@ if s.launch_at_login and not s.suspended then
     local shifted = s.keybind:gsub(" %+ ([%u%d]+)$", " + SHIFT + %1")
     o.bind(shifted, "Mighty Mouse on the app itself", { panel = "jledesma44.mighty-mouse" })
   end
+  o.bind(s.scroll_keybind, "Mighty Mouse scroll", function()
+    hl.exec_cmd("omarchy-shell shell summon jledesma44.mighty-mouse '{\"mode\":\"scroll\"}'")
+  end)
 end
