@@ -1,10 +1,7 @@
 1password
 aether
 alsa-utils
-amd-ucode
-amdsmi
 arch-install-scripts
-asdcontrol
 avahi
 base
 base-devel
@@ -171,8 +168,6 @@ qt6-wayland
 qtengine
 quickshell
 ripgrep
-rocm-smi-lib
-rocminfo
 rofi
 rpi-imager
 rtkit
@@ -214,8 +209,6 @@ uwsm
 vi
 virt-manager
 virt-viewer
-vulkan-asahi
-vulkan-radeon
 wget
 whois
 wireless-regdb
