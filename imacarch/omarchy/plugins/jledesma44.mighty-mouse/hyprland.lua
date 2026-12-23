@@ -29,10 +29,6 @@ end
 
 if s.launch_at_login and not s.suspended then
   o.bind(s.keybind, "Mighty Mouse", mighty_mouse)
-  if not s.keybind:find("SHIFT") then
-    local shifted = s.keybind:gsub(" %+ ([%u%d]+)$", " + SHIFT + %1")
-    o.bind(shifted, "Mighty Mouse on the app itself", { panel = "jledesma44.mighty-mouse" })
-  end
   o.bind(s.scroll_keybind, "Mighty Mouse scroll", function()
     hl.exec_cmd("omarchy-shell shell summon jledesma44.mighty-mouse '{\"mode\":\"scroll\"}'")
   end)

@@ -24,7 +24,7 @@ NAMED_KEYS = {
     "BRACKETRIGHT", "MINUS", "EQUAL", "GRAVE", "BACKSLASH", "SPACE",
 }
 KEY_RE = re.compile(r"^(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$")
-OWN_DESCRIPTIONS = {"Mighty Mouse", "Mighty Mouse on the app itself", "Mighty Mouse scroll", "Mighty Mouse search"}
+OWN_DESCRIPTIONS = {"Mighty Mouse", "Mighty Mouse scroll", "Mighty Mouse search"}
 KEYBIND_NAMES = {"keybind": "Mighty Mouse", "scroll_keybind": "Mighty Mouse scroll", "search_keybind": "Mighty Mouse search"}
 
 
@@ -109,14 +109,6 @@ def set_accessibility(on):
          "org.a11y.Status", "IsEnabled", "b", value])
 
 
-def shift_variant(keybind):
-    parts = keybind.split(" + ")
-    if "SHIFT" in parts:
-        return None
-    mods = [m for m in MOD_ORDER if m in parts[:-1] or m == "SHIFT"]
-    return " + ".join(mods + [parts[-1]])
-
-
 def conflict(keybind):
     parts = keybind.split(" + ")
     key, mask = parts[-1].lower(), sum(MODS[m] for m in parts[:-1])
@@ -189,8 +181,7 @@ def main(argv):
             if other_name == name:
                 continue
             other = settings[other_name]
-            if keybind == other or (name == "keybind" and shift_variant(keybind) == other) \
-                    or (other_name == "keybind" and keybind == shift_variant(other)):
+            if keybind == other:
                 taken = label
                 break
         taken = taken or conflict(keybind)
