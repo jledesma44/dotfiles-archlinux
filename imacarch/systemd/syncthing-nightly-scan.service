@@ -1,0 +1,6 @@
+[Unit]
+Description=Scan the Syncthing Development folder
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/syncthing-scan vu5wm-ajr7u

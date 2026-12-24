@@ -1,0 +1,11 @@
+[Unit]
+Description=Scan the Syncthing Development folder at 3 AM
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+AccuracySec=1min
+# A missed run is skipped, not caught up during the day
+Persistent=false
+
+[Install]
+WantedBy=timers.target
