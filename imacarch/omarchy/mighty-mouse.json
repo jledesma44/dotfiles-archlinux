@@ -5,5 +5,6 @@
   "click_mode": "focus",
   "scroll_keybind": "SUPER + APOSTROPHE",
   "scroll_speed": "slow",
-  "search_keybind": "SUPER + PERIOD"
+  "search_keybind": "SUPER + PERIOD",
+  "pointer_keybind": "SUPER + P"
 }

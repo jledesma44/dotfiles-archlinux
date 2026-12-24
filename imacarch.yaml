@@ -37,3 +37,7 @@
       stdout: true
       stderr: true
       stdin: true
+    - command: imacarch/1.Scripts/install-mighty-mouse.zsh
+      stdout: true
+      stderr: true
+      stdin: true

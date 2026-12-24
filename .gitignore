@@ -10,3 +10,6 @@ wlogout/styles/colors.css
 
 # Backups the jledesma44.monitor display plugin keeps (last 5)
 monitors.lua.bak.*
+
+# Mighty Mouse is installed from github.com/jledesma44/omarchy-mighty-mouse
+imacarch/omarchy/plugins/jledesma44.mighty-mouse/
