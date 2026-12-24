@@ -33,6 +33,10 @@
       stdout: true
       stderr: true
       stdin: true
+    - command: imacarch/1.Scripts/syncthing-setup.zsh
+      stdout: true
+      stderr: true
+      stdin: true
     - command: imacarch/1.Scripts/setup-kmonad.zsh
       stdout: true
       stderr: true
