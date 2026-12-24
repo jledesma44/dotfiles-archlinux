@@ -282,7 +282,7 @@ def scroll_areas(frame, window, chromium=False, scale=1.0, gecko=False):
         try:
             role = node.get_role_name()
             count = node.get_child_count()
-            rect = rect_of(node, in_doc)
+            rect = rect_of(node, in_doc or role == "document web")
         except Exception:
             continue
         child_in_doc = in_doc or role == "document web"
@@ -314,6 +314,7 @@ def scroll_areas(frame, window, chromium=False, scale=1.0, gecko=False):
                 and w >= 80 and h >= 60 and children:
             top, bottom, left, right = y, y + h, x, x + w
             inside = False
+            out_v = out_h = 0
             for child in children[:400]:
                 try:
                     cx, cy, cw, ch = rect_of(child, child_in_doc)
@@ -323,10 +324,14 @@ def scroll_areas(frame, window, chromium=False, scale=1.0, gecko=False):
                     continue
                 if cx < x + w and cx + cw > x and cy < y + h and cy + ch > y:
                     inside = True
+                if not y <= cy + ch / 2 <= y + h:
+                    out_v += 1
+                if not x <= cx + cw / 2 <= x + w:
+                    out_h += 1
                 top, bottom = min(top, cy), max(bottom, cy + ch)
                 left, right = min(left, cx), max(right, cx + cw)
-            vertical = top < y - 8 or bottom > y + h + 8
-            horizontal = left < x - 8 or right > x + w + 8
+            vertical = out_v > 0 and (y - top) + (bottom - y - h) >= max(40, h / 4)
+            horizontal = out_h > 0 and (x - left) + (right - x - w) >= max(40, w / 4)
             if inside and (vertical or horizontal):
                 add(rect, "both" if vertical and horizontal else "vertical" if vertical else "horizontal", "overflow")
 

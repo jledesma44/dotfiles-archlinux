@@ -108,17 +108,7 @@ function parseAreas(line) {
     var known = { "no focused window": "noWindow" }
     return { areas: [], selected: -1, error: known[data.error] || "failed" }
   }
-  var p = data.pointer || {}
-  var best = 0, bestSize = -1
-  for (var k = 0; k < areas.length; k++) {
-    var a = areas[k]
-    if (isFinite(p.x) && isFinite(p.y) && p.x >= a.x && p.x < a.x + a.w && p.y >= a.y && p.y < a.y + a.h) {
-      if (bestSize < 0 || a.w * a.h < bestSize) {
-        best = k
-        bestSize = a.w * a.h
-      }
-    }
-  }
+  var best = 0
   var address = data.window && /^0x[0-9a-f]+$/.test(String(data.window.address)) ? String(data.window.address) : ""
   return { areas: areas, selected: best, error: "", address: address }
 }
