@@ -36,6 +36,6 @@ if s.launch_at_login and not s.suspended then
     hl.exec_cmd("omarchy-shell shell summon jledesma44.mighty-mouse '{\"mode\":\"search\"}'")
   end)
   o.bind(s.pointer_keybind, "Mighty Mouse pointer", function()
-    hl.exec_cmd("omarchy-shell shell summon jledesma44.mighty-mouse '{\"mode\":\"pointer\"}'")
+    hl.exec_cmd("omarchy-shell shell toggle jledesma44.mighty-mouse '{\"mode\":\"pointer\"}'")
   end)
 end

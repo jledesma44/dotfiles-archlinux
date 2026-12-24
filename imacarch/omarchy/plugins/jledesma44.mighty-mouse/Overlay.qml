@@ -491,6 +491,14 @@ Item {
   }
 
   Timer {
+    id: focusLostTimer
+    interval: 150
+    onTriggered: {
+      if (root.opened && root.mode === "pointer" && !keyCatcher.activeFocus) root.dismiss()
+    }
+  }
+
+  Timer {
     id: flashTimer
     interval: 700
     onTriggered: root.pointerFlash = ""
@@ -620,6 +628,12 @@ Item {
           }
         }
         event.accepted = true
+      }
+
+      onActiveFocusChanged: {
+        if (activeFocus || root.mode !== "pointer") return
+        root.releaseHolds()
+        if (root.opened) focusLostTimer.restart()
       }
 
       Keys.onReleased: function(event) {
