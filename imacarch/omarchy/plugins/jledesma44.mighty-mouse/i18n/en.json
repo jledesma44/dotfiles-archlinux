@@ -47,5 +47,16 @@
   "search.keybind": "Search keybind",
   "search.keybindHint": "Type part of a button or link's name to find it. In label mode, / also starts a search",
   "search.one": "Search: %1 (1 match). Enter clicks, Ctrl+Enter opens in a new tab",
-  "search.many": "Search: %1 (%2 of %3). Tab picks the next, Enter clicks, Ctrl+Enter opens in a new tab"
+  "search.many": "Search: %1 (%2 of %3). Tab picks the next, Enter clicks, Ctrl+Enter opens in a new tab",
+  "tab.pointer": "Pointer",
+  "pointer.keybind": "Pointer keybind",
+  "pointer.keybindHint": "Opens pointer mode: hold D and use H J K L to move the pointer. S slower, F faster, V click, N right-click, C scrolls",
+  "pointer.hint": "Hold D + H J K L to move. S slower, F faster, V click, N right-click, C + H J K L scrolls. Esc when done",
+  "pointer.moving": "Moving. Add S for slower, F for faster. V clicks, N right-clicks",
+  "pointer.slow": "Moving slowly",
+  "pointer.fast": "Moving fast",
+  "pointer.scrolling": "Scrolling with H J K L",
+  "pointer.clicked.left": "Clicked",
+  "pointer.clicked.right": "Right-clicked",
+  "pointer.clicked.middle": "Middle-clicked"
 }

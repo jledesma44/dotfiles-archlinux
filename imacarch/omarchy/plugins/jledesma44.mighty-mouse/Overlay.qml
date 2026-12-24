@@ -38,10 +38,22 @@ Item {
   property var searchHits: []
   property int matchIndex: 0
   property string scrollAddress: ""
+  property bool holdD: false
+  property bool holdS: false
+  property bool holdF: false
+  property bool holdC: false
+  property bool holdH: false
+  property bool holdJ: false
+  property bool holdK: false
+  property bool holdL: false
+  property string pointerFlash: ""
+  property bool pointerRestart: false
 
   readonly property string helperPath: Qt.resolvedUrl("bin/scan").toString().replace(/^file:\/\//, "")
   readonly property string clickPath: Qt.resolvedUrl("bin/click").toString().replace(/^file:\/\//, "")
   readonly property string scrollPath: Qt.resolvedUrl("bin/scroll").toString().replace(/^file:\/\//, "")
+  readonly property string pointerPath: Qt.resolvedUrl("bin/pointer").toString().replace(/^file:\/\//, "")
+  readonly property bool pointerDirs: holdH || holdJ || holdK || holdL
   readonly property int originX: panel.screen ? panel.screen.x : 0
   readonly property int originY: panel.screen ? panel.screen.y : 0
   readonly property var screenRect: panel.screen
@@ -76,7 +88,7 @@ Item {
     root.status = ""
     root.loaded = false
     root.showLoading = false
-    root.mode = payload.mode === "scroll" || payload.mode === "search" ? payload.mode : "labels"
+    root.mode = ["scroll", "search", "pointer"].indexOf(payload.mode) >= 0 ? payload.mode : "labels"
     root.query = ""
     root.searchHits = []
     root.matchIndex = 0
@@ -93,7 +105,20 @@ Item {
     root.selected = null
     root.selectedSub = null
     settingsFile.reload()
+    root.releaseHolds()
+    root.pointerFlash = ""
     root.opened = true
+    if (root.mode === "pointer") {
+      root.loaded = true
+      if (pointer.running) {
+        root.pointerRestart = true
+        pointer.running = false
+      } else {
+        root.startPointer()
+      }
+      Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+      return
+    }
     loadingDelay.restart()
     pressTimeout.stop()
     if (helper.running) {
@@ -112,6 +137,11 @@ Item {
 
   function close() {
     if (root.opened && root.mode === "scroll") Quickshell.execDetached([root.scrollPath, "restore"])
+    root.releaseHolds()
+    if (pointer.running && pointer.stdinEnabled) {
+      pointer.write("quit\n")
+      pointer.stdinEnabled = false
+    }
     root.opened = false
     loadingDelay.stop()
     statusClose.stop()
@@ -314,6 +344,48 @@ Item {
     rescanTimer.restart()
   }
 
+  function releaseHolds() {
+    root.holdD = false
+    root.holdS = false
+    root.holdF = false
+    root.holdC = false
+    root.holdH = false
+    root.holdJ = false
+    root.holdK = false
+    root.holdL = false
+  }
+
+  function startPointer() {
+    pointer.stdinEnabled = true
+    pointer.running = true
+  }
+
+  function pointerSend(line) {
+    if (pointer.running && pointer.stdinEnabled) pointer.write(line + "\n")
+  }
+
+  function pointerKey(event, down) {
+    if (event.isAutoRepeat) return
+    var k = event.key
+    if (k === Qt.Key_D) root.holdD = down
+    else if (k === Qt.Key_S) root.holdS = down
+    else if (k === Qt.Key_F) root.holdF = down
+    else if (k === Qt.Key_C) root.holdC = down
+    else if (k === Qt.Key_H) root.holdH = down
+    else if (k === Qt.Key_J) root.holdJ = down
+    else if (k === Qt.Key_K) root.holdK = down
+    else if (k === Qt.Key_L) root.holdL = down
+    if (!down) return
+    if (k === Qt.Key_Escape || k === Qt.Key_Return || k === Qt.Key_Enter) {
+      root.dismiss()
+    } else if (root.holdD && (k === Qt.Key_V || k === Qt.Key_N)) {
+      var button = k === Qt.Key_N ? "right" : (event.modifiers & Qt.ControlModifier) ? "middle" : "left"
+      root.pointerSend("click " + button)
+      root.pointerFlash = button
+      flashTimer.restart()
+    }
+  }
+
   function scrollKey(event) {
     var step = root.scrollStep
     var t = event.text
@@ -387,6 +459,53 @@ Item {
     onTriggered: root.dismiss()
   }
 
+  Timer {
+    id: moveTimer
+    interval: 16
+    repeat: true
+    triggeredOnStart: true
+    running: root.opened && root.mode === "pointer" && root.holdD && !root.holdC && root.pointerDirs
+    onTriggered: {
+      var dx = (root.holdL ? 1 : 0) - (root.holdH ? 1 : 0)
+      var dy = (root.holdJ ? 1 : 0) - (root.holdK ? 1 : 0)
+      if (dx === 0 && dy === 0) return
+      var speed = root.holdS ? 1.5 : root.holdF ? 24 : 7
+      if (dx !== 0 && dy !== 0) speed *= 0.7071
+      root.pointerSend("move " + (dx * speed).toFixed(2) + " " + (dy * speed).toFixed(2))
+    }
+  }
+
+  Timer {
+    id: wheelTimer
+    interval: 50
+    repeat: true
+    triggeredOnStart: true
+    running: root.opened && root.mode === "pointer" && root.holdD && root.holdC && root.pointerDirs
+    onTriggered: {
+      var dx = (root.holdL ? 1 : 0) - (root.holdH ? 1 : 0)
+      var dy = (root.holdJ ? 1 : 0) - (root.holdK ? 1 : 0)
+      if (dx === 0 && dy === 0) return
+      var step = Math.max(1, Math.round(root.scrollStep / 2 * (root.holdS ? 0.5 : root.holdF ? 2 : 1)))
+      root.pointerSend("scroll " + (dy * step) + " " + (dx * step))
+    }
+  }
+
+  Timer {
+    id: flashTimer
+    interval: 700
+    onTriggered: root.pointerFlash = ""
+  }
+
+  Process {
+    id: pointer
+    command: [root.pointerPath]
+    onExited: {
+      if (!root.pointerRestart) return
+      root.pointerRestart = false
+      if (root.opened && root.mode === "pointer") root.startPointer()
+    }
+  }
+
   Process {
     id: helper
     command: root.mode !== "scroll" ? [root.helperPath]
@@ -421,7 +540,7 @@ Item {
     id: panel
     shown: root.opened
     WlrLayershell.namespace: "jledesma44-mighty-mouse"
-    mask: root.mode === "scroll" ? passThrough : null
+    mask: root.mode === "scroll" || root.mode === "pointer" ? passThrough : null
 
     Region { id: passThrough }
 
@@ -442,6 +561,11 @@ Item {
         var shift = (event.modifiers & Qt.ShiftModifier) !== 0
         var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
         var button = ctrl ? "middle" : shift ? "right" : "left"
+        if (root.mode === "pointer") {
+          root.pointerKey(event, true)
+          event.accepted = true
+          return
+        }
         if (root.mode === "scroll") {
           root.scrollKey(event)
           event.accepted = true
@@ -495,6 +619,12 @@ Item {
             else root.type(ch, button)
           }
         }
+        event.accepted = true
+      }
+
+      Keys.onReleased: function(event) {
+        if (root.mode !== "pointer") return
+        root.pointerKey(event, false)
         event.accepted = true
       }
 
@@ -738,6 +868,12 @@ Item {
               : root.searchHits.length === 0 ? strings.t("search.none").arg(root.query)
               : root.searchHits.length === 1 ? strings.t("search.one").arg(root.query)
               : strings.t("search.many").arg(root.query).arg(root.matchIndex + 1).arg(root.searchHits.length))
+            : root.mode === "pointer" ? (root.pointerFlash ? strings.t("pointer.clicked." + root.pointerFlash)
+              : !root.holdD ? strings.t("pointer.hint")
+              : root.holdC ? strings.t("pointer.scrolling")
+              : root.holdS ? strings.t("pointer.slow")
+              : root.holdF ? strings.t("pointer.fast")
+              : strings.t("pointer.moving"))
             : root.mode === "scroll" ? (root.loaded ? strings.t(root.areas.length > 1 ? "hint.scrollMany" : "hint.scroll") : strings.t("status.loadingAreas"))
             : root.selected || root.selectedSub ? strings.t("hint.selected")
             : root.mode === "grid" ? strings.t("hint.grid")

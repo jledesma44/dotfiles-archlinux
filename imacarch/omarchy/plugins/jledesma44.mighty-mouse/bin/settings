@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Usage: settings get | set launch_at_login|accessibility true|false |
 set click_mode auto|focus | set scroll_speed slow|normal|fast |
-set keybind|scroll_keybind|search_keybind "SUPER + SEMICOLON" |
+set keybind|scroll_keybind|search_keybind|pointer_keybind "SUPER + SEMICOLON" |
 suspend | resume"""
 
 import json
@@ -15,7 +15,7 @@ JSON_PATH = os.path.join(HOME, ".config", "omarchy", "mighty-mouse.json")
 
 DEFAULTS = {"launch_at_login": True, "accessibility": True, "keybind": "SUPER + SEMICOLON", "click_mode": "auto",
             "scroll_keybind": "SUPER + APOSTROPHE", "scroll_speed": "normal",
-            "search_keybind": "SUPER + PERIOD"}
+            "search_keybind": "SUPER + PERIOD", "pointer_keybind": "SUPER + P"}
 
 MODS = {"SUPER": 64, "SHIFT": 1, "CTRL": 4, "ALT": 8}
 MOD_ORDER = ["SUPER", "CTRL", "ALT", "SHIFT"]
@@ -24,8 +24,9 @@ NAMED_KEYS = {
     "BRACKETRIGHT", "MINUS", "EQUAL", "GRAVE", "BACKSLASH", "SPACE",
 }
 KEY_RE = re.compile(r"^(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$")
-OWN_DESCRIPTIONS = {"Mighty Mouse", "Mighty Mouse scroll", "Mighty Mouse search"}
-KEYBIND_NAMES = {"keybind": "Mighty Mouse", "scroll_keybind": "Mighty Mouse scroll", "search_keybind": "Mighty Mouse search"}
+OWN_DESCRIPTIONS = {"Mighty Mouse", "Mighty Mouse scroll", "Mighty Mouse search", "Mighty Mouse pointer"}
+KEYBIND_NAMES = {"keybind": "Mighty Mouse", "scroll_keybind": "Mighty Mouse scroll", "search_keybind": "Mighty Mouse search",
+                 "pointer_keybind": "Mighty Mouse pointer"}
 
 
 def out(obj, code=0):

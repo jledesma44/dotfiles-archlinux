@@ -22,6 +22,7 @@ Panel {
   property string scrollKeybind: "SUPER + APOSTROPHE"
   property string scrollSpeed: "normal"
   property string searchKeybind: "SUPER + PERIOD"
+  property string pointerKeybind: "SUPER + P"
   property bool recording: false
   property string recordingField: ""
   property string keybindError: ""
@@ -31,7 +32,7 @@ Panel {
   property var queue: []
 
   readonly property string settingsPath: Qt.resolvedUrl("bin/settings").toString().replace(/^file:\/\//, "")
-  readonly property var tabs: ["general", "clicking", "scrolling", "search"]
+  readonly property var tabs: ["general", "clicking", "scrolling", "search", "pointer"]
   readonly property int rowCount: tab === "general" ? 3 : tab === "scrolling" ? 2 : 1
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
@@ -78,7 +79,8 @@ Panel {
     if (typeof data.scroll_keybind === "string" && data.scroll_keybind.length <= 64) root.scrollKeybind = data.scroll_keybind
     if (["slow", "normal", "fast"].indexOf(data.scroll_speed) >= 0) root.scrollSpeed = data.scroll_speed
     if (typeof data.search_keybind === "string" && data.search_keybind.length <= 64) root.searchKeybind = data.search_keybind
-    root.errorField = data.field === "scroll_keybind" || data.field === "search_keybind" ? data.field : "keybind"
+    if (typeof data.pointer_keybind === "string" && data.pointer_keybind.length <= 64) root.pointerKeybind = data.pointer_keybind
+    root.errorField = ["scroll_keybind", "search_keybind", "pointer_keybind"].indexOf(data.field) >= 0 ? data.field : "keybind"
     if (data.error === "taken") {
       root.keybindError = "taken"
       root.takenBy = typeof data.taken_by === "string" ? data.taken_by.slice(0, 80) : ""
@@ -95,6 +97,10 @@ Panel {
     }
     if (root.tab === "search") {
       if (row === 0) root.startRecording("search_keybind")
+      return
+    }
+    if (root.tab === "pointer") {
+      if (row === 0) root.startRecording("pointer_keybind")
       return
     }
     if (root.tab === "scrolling") {
@@ -183,7 +189,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(400))
+    contentWidth: panel.fittedContentWidth(Style.space(460))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
@@ -264,7 +270,8 @@ Panel {
             { value: "general", label: strings.t("tab.general") },
             { value: "clicking", label: strings.t("tab.clicking") },
             { value: "scrolling", label: strings.t("tab.scrolling") },
-            { value: "search", label: strings.t("tab.search") }
+            { value: "search", label: strings.t("tab.search") },
+            { value: "pointer", label: strings.t("tab.pointer") }
           ]
           value: root.tab
           focusable: false
@@ -302,6 +309,22 @@ Panel {
             title: strings.t("search.keybind")
             hint: strings.t("search.keybindHint")
             cap: KeyNames.pretty(root.searchKeybind)
+          }
+        }
+
+        Column {
+          visible: root.tab === "pointer"
+          width: parent.width
+          spacing: Style.space(8)
+
+          KeyRow {
+            width: parent.width
+            tabName: "pointer"
+            rowIndex: 0
+            field: "pointer_keybind"
+            title: strings.t("pointer.keybind")
+            hint: strings.t("pointer.keybindHint")
+            cap: KeyNames.pretty(root.pointerKeybind)
           }
         }
 
