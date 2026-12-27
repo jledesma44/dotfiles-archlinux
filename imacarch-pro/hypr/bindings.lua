@@ -25,3 +25,4 @@
 -- Logitech MX Keys examples:
 -- o.bind("SUPER + H", nil, "voxtype record toggle")
 -- o.bind("SUPER + PERIOD", nil, { panel = "omarchy.emojis" })
+do local p = os.getenv("HOME") .. "/.config/omarchy/plugins/jledesma44.mighty-mouse/hyprland.lua"; local f = io.open(p); if f then f:close(); dofile(p) end end -- Mighty Mouse keybinds
