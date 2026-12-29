@@ -22,6 +22,13 @@
   ;; Open apps sublayer
   opn (layer-toggle open-apps)
   
+  ;; Windows sublayer
+  wdw (layer-toggle windows)
+
+  ;; In windows layer - browser tab navigation
+  ntab C-tab
+  ptab C-S-tab
+
   ;; Tab acts as tab when tapped, hyper layer when held
   hyp (tap-hold-next-release 200 tab @hyperl)
   
@@ -60,7 +67,7 @@
 (deflayer hyper
   _    _    _    _    _    _    _    _    _    _    _    _    _
   _    _    _    _    _    _    _    _    _    _    _    _    _    _
-  _    _    _    _    _    _    _    _    _    @opn _    _    _    _
+  _    _    @wdw _    _    _    _    _    _    @opn _    _    _    _
   _    _    _    _    _    _    left down up   rght _    _    _
   _    _    _    _    _    _    _    _    _    _    _    _
   _    _    _    _              _              _    _    _    _    _    _
@@ -75,3 +82,11 @@
   _    _    _    _              _              _    _    _    _    _    _
 )
 
+(deflayer windows
+  _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    @ptab @ntab _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _              _              _    _    _    _    _    _
+)
