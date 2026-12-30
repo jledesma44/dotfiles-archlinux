@@ -47,7 +47,7 @@
   ff (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh -w 2 firefox firefox")
   fd (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh -w 3 firefox-developer-edition firefox-developer-edition")
   chr (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chromium chromium")
-  ob (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh md.obsidian.Obsidian obsidian")
+  ob (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh md.obsidian.Obsidian,obsidian obsidian")
   gh (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chrome-github.com__-Default chromium --app=https://github.com")
   cd (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chrome-claude.ai__-Default chromium --app=https://claude.ai")
   fg (cmd-button "/home/jledesma44/.config/kmonad/launch-app.sh chrome-figma.com__-Default chromium --app=https://figma.com")

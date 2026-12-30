@@ -2,6 +2,8 @@
 # Focus an app's window on whatever workspace it's on, or launch it on the
 # current workspace if it isn't running.
 # Usage: launch-app.sh [-w <workspace>] [-t <title-regex>] <window-class> <command...>
+#   <window-class> can list several names separated by commas, for apps whose
+#   class differs between versions.
 #   -w N  launch on workspace N (1-10) instead of the current one.
 #         If the app is already running, its window is focused wherever it is.
 #   -t R  only match windows whose title matches regex R (for apps whose
@@ -38,7 +40,7 @@ fi
 
 # Most recently focused window with a matching class (case-insensitive).
 addr=$(hyprctl clients -j | jq -r --arg c "$class" --arg t "$title" '
-  [.[] | select((.class | ascii_downcase) == ($c | ascii_downcase))
+  [.[] | select(.class | ascii_downcase | IN($c | ascii_downcase | split(",")[]))
        | select($t == "" or (.title | test($t)))]
   | sort_by(.focusHistoryID) | .[0].address // empty')
 
