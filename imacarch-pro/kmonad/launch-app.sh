@@ -44,6 +44,14 @@ addr=$(hyprctl clients -j | jq -r --arg c "$class" --arg t "$title" '
        | select($t == "" or (.title | test($t)))]
   | sort_by(.focusHistoryID) | .[0].address // empty')
 
+# Hyprland won't focus another window while a Mighty Mouse mode is open.
+mode_open() { hyprctl layers | grep -q jledesma44-mighty-mouse; }
+if mode_open; then
+  hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-shell shell hide jledesma44.mighty-mouse")' >/dev/null
+  tries=0
+  while mode_open && [ $tries -lt 20 ]; do sleep 0.05; tries=$((tries + 1)); done
+fi
+
 # Hyprland 0.56 (Omarchy Quattro) takes Lua-eval dispatchers:
 #   hyprctl dispatch "hl.dsp.<fn>(...)"
 # Focusing a window also switches to the workspace it's on.
