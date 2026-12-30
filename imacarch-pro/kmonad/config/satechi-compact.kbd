@@ -28,6 +28,10 @@
   ;; In windows layer - browser tab navigation
   ntab C-tab
   ptab C-S-tab
+
+  ;; In windows layer - browser history navigation
+  hbk A-left
+  hfw A-right
  
   ;; Tab acts as tab when tapped, hyper layer when held
   hyp (tap-hold-next-release 200 tab @hyperl)
@@ -87,6 +91,6 @@
   _    _    _    _    _    _    _    _    _    _    _    _    _    _
   _    _    _    _    _    _    _    _    @ptab @ntab _    _    _    _
   _    _    _    _    _    _    _    _    _    _    _    _    _
-  _    _    _    _    _    _    _    _    _    _    _    _
+  _    _    _    _    _    @hbk @hfw _    _    _    _    _
   _    _    _    _              _              _    _    _    _    _    _
 )
