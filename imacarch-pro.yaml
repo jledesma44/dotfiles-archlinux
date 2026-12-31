@@ -15,6 +15,8 @@
     ~/.config/kmonad: imacarch-pro/kmonad
     ~/.config/omarchy: imacarch-pro/omarchy
     ~/.config/kitty-local: imacarch-pro/kitty
+    ~/.config/Code/User/settings.json: imacarch-pro/vscode/settings.json
+    ~/.config/obsidian/user-flags.conf: imacarch-pro/app-flags/obsidian/user-flags.conf
 
 - shell:
     - command: imacarch-pro/1.Scripts/packages_install_update.zsh
